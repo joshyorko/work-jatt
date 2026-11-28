@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from devcontainer_config import compose_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -12,9 +13,25 @@ ROOT = Path(__file__).resolve().parents[1]
 class KvmRuntimeTests(unittest.TestCase):
     def test_devsy_requests_device_without_host_specific_gid(self):
         config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
-        self.assertIn('--device=/dev/kvm', config['runArgs'])
-        self.assertFalse(any(arg.startswith('--group-add=') for arg in config['runArgs']))
-        self.assertTrue(config['privileged'])
+        services = compose_config()['services']
+        primary = services[config['service']]
+        self.assertTrue(any(device['source'] == '/dev/kvm' and device['target'] == '/dev/kvm'
+                            for device in primary['devices']))
+        self.assertNotIn('group_add', primary)
+        self.assertTrue(primary['privileged'])
+
+    def test_desktop_runs_alongside_primary_with_shared_checkout(self):
+        config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
+        services = compose_config()['services']
+        self.assertEqual(config['service'], 'work-jatt')
+        self.assertEqual(set(config['runServices']), {'work-jatt', 'webtop'})
+        self.assertIn('webtop:3000', config['forwardPorts'])
+        for name in config['runServices']:
+            self.assertTrue(any(volume.get('source') == str(ROOT)
+                                and volume['target'] == config['workspaceFolder']
+                                for volume in services[name]['volumes']))
+        self.assertTrue(any(volume['target'] == '/webtop-extensions'
+                            for volume in services['webtop']['volumes']))
 
     def probe(self, device='ready', runtime='krun'):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,5 +1,30 @@
 # Work-Jatt Webtop
 
+## Alongside Work-JATT (default)
+
+The default `.devcontainer/devcontainer.json` starts two sibling Compose
+services on the Docker host: `work-jatt` (Room of Requirement, where VS Code
+connects) and `webtop` (the Omarchy desktop). Both mount the same checkout at
+`/workspaces/work-jatt`. The desktop also mounts `extensions/` live and stores
+its personal state in a separate `/config` volume.
+
+Create or rebuild the workspace using the default devcontainer configuration.
+Its host-side `initializeCommand` prepares the private Webtop `.env`, including
+VKMS selection when available, before Compose starts both services. Existing
+Work-JATT bootstrap, runtime checks, and Headroom setup still run in `work-jatt`.
+VS Code forwards `webtop:3000`; open that forwarded port in the Ports panel.
+The desktop is also published on the Docker host's loopback ports below.
+
+For Harvester, select `default/ubuntu-docker-webtop-v1` when creating the VM.
+The Docker host needs `/dev/dri`, and Work-JATT needs `/dev/kvm`. Omarchy now
+starts on the VM's Docker daemon, rather than the daemon inside Work-JATT.
+Rebuilding an existing image-based workspace is required to adopt this layout;
+starting its old container does not convert it. Back up any uncommitted work
+and private home configuration before replacing the workspace. Do not delete
+old home or desktop volumes during migration.
+
+## Desktop-only profile
+
 This opt-in profile runs Omarchy Webtop on a Linux Docker host with an
 accessible DRM render node under `/dev/dri` and a standard clone of Work-Jatt.
 It pulls the public Webtop image

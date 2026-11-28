@@ -1,23 +1,18 @@
 {
     "$schema": "../.vscode/devsy-devcontainer.schema.json",
     "name": "Room of Requirement - Review Lab",
-    "image": "ghcr.io/joshyorko/room-of-requirement:wolfi-systemd",
+    "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/webtop/initialize.sh", "${localWorkspaceFolder}"],
+    "dockerComposeFile": ["webtop/compose.yaml", "webtop/compose.extensions.yaml", "compose.yaml"],
+    "service": "work-jatt",
+    "runServices": ["work-jatt", "webtop"],
+    "workspaceFolder": "/workspaces/work-jatt",
+    "shutdownAction": "stopCompose",
+    "forwardPorts": ["webtop:3000"],
     "remoteUser": "vscode",
-    "privileged": true,
-    "runArgs": ["--device=/dev/kvm"],
     "overrideCommand": false,
     "mounts": [
         "source=ror-codex-vscode-home-${devcontainerId},target=/home/vscode,type=volume"
     ],
-    "containerEnv": {
-        "DEV_CONTAINERS_SKIP_GCOMPAT_INSTALL": "true",
-        "HOMEBREW_NO_ANALYTICS": "1",
-        "HEADROOM_BASE_URL": "http://10.10.10.89/v1",
-        "REVIEW_INHERIT_OMP_CONFIG": "1",
-        "REVIEW_RUNTIME": "auto",
-        "LUNA_FACTORY_ENABLED": "1",
-        "LUNA_FACTORY_CAPACITY": "3"
-    },
     "remoteEnv": {
         "SHELL": "/bin/zsh",
         "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}",
