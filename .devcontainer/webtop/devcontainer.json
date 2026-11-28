@@ -1,7 +1,7 @@
 {
   "name": "Work-Jatt Webtop",
   "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/webtop/initialize.sh", "${localWorkspaceFolder}"],
-  "dockerComposeFile": "compose.yaml",
+  "dockerComposeFile": ["compose.yaml", "compose.extensions.yaml"],
   "service": "webtop",
   "workspaceFolder": "/workspaces/work-jatt",
   "remoteUser": "abc",
