@@ -19,9 +19,11 @@ run_script() {
 # also works when the workspace was checked out with scripts tracked as 0644.
 run_script prepare-vscode-extensions.sh
 run_script install-review-tools.sh
+run_script install-claude-code.sh
 run_script install-review-package.sh
 run_script build-fuse2fs.sh
 run_script stage-josh-room.sh
+run_script stage-work-jatt-extension.sh
 run_script stage-automation-vscode.sh
 python3 "${SCRIPT_DIR}/stage-headroom-extension.py"
 

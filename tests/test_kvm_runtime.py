@@ -20,18 +20,37 @@ class KvmRuntimeTests(unittest.TestCase):
         self.assertNotIn('group_add', primary)
         self.assertTrue(primary['privileged'])
 
-    def test_desktop_runs_alongside_primary_with_shared_checkout(self):
+    def test_desktop_is_opt_in_and_shares_primary_checkout(self):
         config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
-        services = compose_config()['services']
+        self.assertEqual(set(compose_config()['services']), {'work-jatt'})
+        services = compose_config(desktop=True)['services']
         self.assertEqual(config['service'], 'work-jatt')
-        self.assertEqual(set(config['runServices']), {'work-jatt', 'webtop'})
+        desktop_config = json.loads((ROOT / '.devcontainer/webtop/devcontainer.json').read_text())
+        self.assertEqual(config['workspaceMount'], '')
+        self.assertEqual(desktop_config['workspaceMount'], '')
+        self.assertEqual(desktop_config['workspaceFolder'], config['workspaceFolder'])
+        self.assertEqual(config['runServices'], ['work-jatt'])
         self.assertIn('webtop:3000', config['forwardPorts'])
-        for name in config['runServices']:
+        for name in ('work-jatt', 'webtop'):
             self.assertTrue(any(volume.get('source') == str(ROOT)
                                 and volume['target'] == config['workspaceFolder']
                                 for volume in services[name]['volumes']))
         self.assertTrue(any(volume['target'] == '/webtop-extensions'
                             for volume in services['webtop']['volumes']))
+
+    def test_webtop_device_mapping_defaults_to_cpu_and_accepts_drm(self):
+        profile = ROOT / '.devcontainer/webtop'
+        environment = dict(os.environ, WEBTOP_PROJECT_NAME='work-jatt-test',
+                           WEBTOP_WORKSPACE_DIR=str(ROOT))
+        for mapping in ('', '/dev/dri:/dev/dri'):
+            with self.subTest(mapping=mapping):
+                output = subprocess.check_output(
+                    ['docker', 'compose', '--env-file', '/dev/null',
+                     '-f', str(profile / 'compose.yaml'), 'config', '--format', 'json'],
+                    env=dict(environment, WEBTOP_DRM_DEVICE=mapping), text=True)
+                webtop = json.loads(output)['services']['webtop']
+                device = '/dev/dri' if mapping else '/dev/null'
+                self.assertEqual([item['source'] for item in webtop['devices']], [device])
 
     def probe(self, device='ready', runtime='krun'):
         with tempfile.TemporaryDirectory() as directory:

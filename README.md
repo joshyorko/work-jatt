@@ -271,3 +271,15 @@ Confirm Review reports `runtime=krun` and the packaged Factory verifier returns
 an available receipt. If permissions pass but launch fails, check the runtime's
 supplementary groups, cgroup device policy, and host nested KVM support. Existing
 persistent home data and tool settings must remain in place during recreation.
+
+## T3 workspace extension
+
+The devcontainer stages and installs the Work JATT extension alongside Josh Room,
+Automation VS Code, and Headroom. Use **T3: Add Projects** to select nested JATT
+folders, **T3: Create Pairing Token** to connect another device, and
+**T3: Apply Gainwell Nightly** to apply the theme. The T3 install task also prepares
+native Claude Code and forwards the supported service credentials.
+
+Omarchy Webtop is optional: the default starts only Work-JATT. Run
+**Omarchy: Build and start Webtop** when you want the desktop. See
+[Webtop setup](.devcontainer/webtop/README.md).

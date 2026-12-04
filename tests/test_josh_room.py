@@ -140,6 +140,7 @@ exit 22
         check = self.root / ".devcontainer/scripts/check-review-runtime.sh"
         check.write_text("#!/usr/bin/env bash\nexit 0\n")
         (check.parent / "configure-headroom.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+        (check.parent / "install-claude-code.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
         result = self.run_script(".devcontainer/scripts/ensure-review-runtime.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.home / ".vscode-server/extensions").is_dir())

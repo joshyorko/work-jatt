@@ -4,7 +4,7 @@
     "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/webtop/initialize.sh", "${localWorkspaceFolder}"],
     "dockerComposeFile": ["webtop/compose.yaml", "webtop/compose.extensions.yaml", "compose.yaml"],
     "service": "work-jatt",
-    "runServices": ["work-jatt", "webtop"],
+    "runServices": ["work-jatt"],
     "workspaceFolder": "/workspaces/work-jatt",
     "shutdownAction": "stopCompose",
     "forwardPorts": ["webtop:3000"],
@@ -23,7 +23,8 @@
             "extensions": [
                 "/home/vscode/.cache/josh-room/josh-room.vsix",
                 "/home/vscode/.cache/automation-vscode/automation-vscode.vsix",
-                "/home/vscode/.cache/headroom/work-jatt-headroom.vsix"
+                "/home/vscode/.cache/headroom/work-jatt-headroom.vsix",
+                "/home/vscode/.cache/work-jatt/work-jatt.vsix"
             ]
         }
     },
@@ -35,5 +36,10 @@
     "postStartCommand": [
         "/bin/bash",
         "${containerWorkspaceFolder}/.devcontainer/scripts/ensure-review-runtime.sh"
+    ],
+    "workspaceMount": "",
+    "postAttachCommand": [
+        "/bin/bash",
+        "${containerWorkspaceFolder}/.devcontainer/scripts/install-work-jatt-extension.sh"
     ]
 }
