@@ -52,6 +52,33 @@ bus work. The service keeps running after the task exits or SSH disconnects and
 starts with the container. See [validation notes](docs/t3-service-validation.md)
 for offline checks and the unverified runtime boundary.
 
+## RCC Automation and Luna Factory V1
+
+After Codex and Claude Code are available, the container bootstrap and runtime
+repair hooks register the pinned `joshyorko/plugins` marketplace and enable
+RCC Automation for both providers. They also install the native Luna Factory
+V1 workflow and skill. The setup reads `.devcontainer/plugins.lock`; its
+current reviewed pin is `327d96660f833379076565fe52e79cd6ccd87359`.
+The shared provider setup is ported from
+[upstream PR #12](https://github.com/jyorko/work-jatt/pull/12), merged at
+`026e7fe6eda3742734822f96614ef39250b01d1c`; this fork deliberately invokes
+the pinned installer's default V1 mode.
+
+Run `bash .devcontainer/scripts/setup-provider-plugins.sh` to inspect or repair
+the setup. It reports provider enablement, V1 files staged for T3, and live
+service registration separately. `REGISTERED` means the running service
+reported `luna-factory@1`. `UNVERIFIED` means no matching service report was
+available. The script does not start or restart T3; enable Workflows in
+Settings → Labs if the service reports it disabled. Start a fresh provider
+session to discover RCC skills and the `luna-factory-t3` skill.
+The upstream merge's live provider discovery and T3 registration were
+unverified; static checks in this repository do not claim that live acceptance.
+
+Run `bash .devcontainer/scripts/setup-provider-plugins.sh --rollback` to remove
+only provider entries and unchanged V1 files recorded as created by Work-JATT.
+Existing settings, V2 workflow files, and any modified or unowned files are
+preserved.
+
 ## Josh Room extension
 
 This repository runs in a dev container. The lifecycle hooks in
