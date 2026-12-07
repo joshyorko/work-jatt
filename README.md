@@ -43,11 +43,11 @@ bash .vscode/uninstall-t3-service.sh --delete-data --confirm
 Choose whether to retain the default `~/.t3` data and service credentials or
 delete them permanently, including worktrees and settings. Permanent deletion
 requires confirmation; cancelling leaves everything intact.
-Either option removes the service, launcher, runtime, and service configuration. On a host it also
-disables lingering, which can affect other user services after logout; inside the
-Dev Container lingering remains enabled for its runtime. Host installation and
-uninstallation need sudo authorization through `SUDO_ASKPASS` when changing
-lingering. Uninstallation refuses custom T3 data directories.
+Either option removes the service, launcher, runtime, and service configuration. On a host,
+uninstallation disables lingering only when this setup enabled it; pre-existing
+lingering is preserved. Inside the Dev Container lingering remains enabled for its
+runtime. Host installation and uninstallation need sudo authorization through
+`SUDO_ASKPASS` when changing lingering. Uninstallation refuses custom T3 data directories.
 
 Run these commands inside the container as `vscode`:
 

@@ -113,6 +113,7 @@ class TaskTests(unittest.TestCase):
         self.claude_installer = self.directory / "claude-installer"
         self.claude_installer.write_text(CLAUDE_INSTALLER)
         self.log = self.directory / "calls"
+        self.linger_marker = self.directory / "config/t3code/host-lingering-enabled"
 
     def run_task(self, args=(), **overrides):
         environment = dict(os.environ, HOME=str(self.home), XDG_RUNTIME_DIR=str(self.directory),
@@ -192,6 +193,12 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertLess(calls.index("sudo -A loginctl enable-linger localuser"),
                         calls.index("t3 service install"))
+        self.assertTrue(self.linger_marker.is_file())
+
+    def test_host_does_not_claim_preexisting_lingering(self):
+        result, _ = self.run_task(TEST_CONTAINER="none", TEST_USER="localuser", TEST_LINGER="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.linger_marker.exists())
 
     def test_host_rejects_root_and_failed_linger_before_installation(self):
         for overrides, message in [
@@ -507,6 +514,7 @@ class HostUninstallTests(unittest.TestCase):
         self.drop_in = self.config / "systemd/user/t3code.service.d/service-env.conf"
         self.drop_in.parent.mkdir(parents=True)
         self.drop_in.write_text("fixture")
+        self.linger_marker = self.config / "t3code/host-lingering-enabled"
         self.unrelated = self.home / "keep"
         self.unrelated.write_text("fixture")
         self.guard = self.directory / "guard"
@@ -526,12 +534,14 @@ class HostUninstallTests(unittest.TestCase):
         return result, calls
 
     def test_uninstall_removes_t3_and_disables_lingering(self):
+        self.linger_marker.write_text("enabled by Work-JATT T3 setup\n")
         result, calls = self.run_uninstall()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.data.exists())
         self.assertFalse(self.cli.exists())
         self.assertFalse(self.credentials.exists())
         self.assertFalse(self.drop_in.exists())
+        self.assertFalse(self.linger_marker.exists())
         self.assertTrue(self.unrelated.exists())
         self.assertLess(calls.index("t3 service uninstall"), calls.index("sudo -A loginctl disable-linger localuser"))
 
@@ -547,6 +557,7 @@ class HostUninstallTests(unittest.TestCase):
                 self.assertFalse(any(call.startswith(("sudo ", "t3 ")) for call in calls))
 
     def test_uninstall_can_keep_data_and_credentials(self):
+        self.linger_marker.write_text("enabled by Work-JATT T3 setup\n")
         result, calls = self.run_uninstall(args=("--keep-data", "--confirm"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.data / "worktrees" / "data").exists())
@@ -554,6 +565,7 @@ class HostUninstallTests(unittest.TestCase):
         self.assertTrue(self.credentials.exists())
         self.assertFalse(self.cli.exists())
         self.assertFalse(self.drop_in.exists())
+        self.assertFalse(self.linger_marker.exists())
         self.assertIn("t3 service uninstall", calls)
         self.assertIn("sudo -A loginctl disable-linger localuser", calls)
         self.assertIn("were retained", result.stdout)
@@ -571,6 +583,13 @@ class HostUninstallTests(unittest.TestCase):
         self.assertFalse(self.data.exists())
         self.assertFalse(any(call.startswith("sudo ") for call in calls))
         self.assertIn("lingering remains enabled", result.stdout)
+
+    def test_host_uninstall_preserves_preexisting_lingering(self):
+        result, calls = self.run_uninstall()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any("disable-linger" in call for call in calls))
+        self.assertFalse(self.linger_marker.exists())
+        self.assertTrue(self.unrelated.exists())
 
     def test_custom_service_data_is_not_removed(self):
         result, calls = self.run_uninstall(SERVICE_HOME=str(self.home))

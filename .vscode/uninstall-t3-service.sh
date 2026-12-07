@@ -24,6 +24,7 @@ home="$(CDPATH='' cd -- "${HOME}" && pwd -P)"
 data_dir="${home}/.t3"
 cli="${home}/.local/bin/t3"
 config_home="${XDG_CONFIG_HOME:-${home}/.config}"
+linger_marker="${config_home}/t3code/host-lingering-enabled"
 runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 [[ -z "${T3CODE_HOME:-}" || "${T3CODE_HOME}" == "${data_dir}" ]] || \
     fail 'A custom T3CODE_HOME is set. This command only removes the default ~/.t3 installation.'
@@ -49,7 +50,7 @@ else
     echo "Keeping T3 data in ${data_dir} and service credentials; the T3 runtime will be removed."
 fi
 
-if [[ "${mode}" == host ]]; then
+if [[ "${mode}" == host && -f "${linger_marker}" && ! -L "${linger_marker}" ]]; then
     sudo -A -v || fail 'Sudo authorization is required to disable lingering; nothing was removed.'
 fi
 if [[ -x "${cli}" ]]; then
@@ -61,6 +62,12 @@ fi
 active_state="$(systemctl --user show t3code.service --property=ActiveState --value)"
 [[ "${active_state}" == inactive || "${active_state}" == failed ]] || \
     fail "The T3 service is still ${active_state:-in an unknown state}; data was not removed."
+
+if [[ "${mode}" == host && -f "${linger_marker}" && ! -L "${linger_marker}" ]]; then
+    sudo -A loginctl disable-linger "$(id -un)" || \
+        fail 'The T3 service was uninstalled, but disabling its lingering change failed; data was not removed.'
+    rm -f -- "${linger_marker}"
+fi
 
 if [[ "${choice}" == --delete-data ]]; then
     if [[ -d "${data_dir}" ]]; then
@@ -77,10 +84,6 @@ elif [[ -e "${data_dir}/runtime" ]]; then
     fail 'The T3 runtime is not a directory; remove it manually.'
 fi
 rm -f -- "${cli}" "${config_home}/systemd/user/t3code.service.d/service-env.conf"
-if [[ "${mode}" == host ]]; then
-    sudo -A loginctl disable-linger "$(id -un)" || \
-        fail 'T3 files were removed, but disabling lingering failed. Run sudo loginctl disable-linger for your user.'
-fi
 if [[ "${choice}" == --delete-data ]]; then
     echo "PASS: T3 was uninstalled and its default data was removed (${mode})."
 else

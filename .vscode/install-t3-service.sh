@@ -8,6 +8,8 @@ cli="${HOME}/.local/bin/t3"
 service_path="${HOME}/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 prerequisite='Use the wolfi-systemd devcontainer from https://github.com/joshyorko/work-jatt/issues/5.'
+config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+linger_marker="${config_home}/t3code/host-lingering-enabled"
 if [[ $# -ne 0 ]]; then
     echo 'Usage: bash .vscode/install-t3-service.sh' >&2
     exit 1
@@ -86,6 +88,12 @@ if [[ "$(loginctl show-user "${user}" --property=Linger --value)" != yes ]]; the
         echo "==> Enabling lingering for ${user} (sudo authorization required)"
         sudo -A loginctl enable-linger "${user}" || \
             user_manager_fail "Could not enable lingering for ${user}."
+        [[ "$(loginctl show-user "${user}" --property=Linger --value)" == yes ]] || \
+            user_manager_fail "Lingering was not enabled for ${user}."
+        mkdir -p "${linger_marker%/*}"
+        chmod 700 "${linger_marker%/*}"
+        printf 'enabled by Work-JATT T3 setup\n' > "${linger_marker}"
+        chmod 600 "${linger_marker}"
     fi
     [[ "$(loginctl show-user "${user}" --property=Linger --value)" == yes ]] || \
         user_manager_fail "The ${user} user manager needs lingering to survive SSH disconnects."
@@ -152,7 +160,6 @@ PYENV
 # never see, so copy them into a private file that the unit loads. A value this
 # shell lacks keeps its stored copy.
 if [[ "${mode}" == container ]]; then
-config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
 environment_file="${config_home}/t3code/service.env"
 drop_in="${config_home}/systemd/user/${unit}.d/service-env.conf"
 carried_names=(
