@@ -1,0 +1,29 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Launch Work JATT",
+      "command": "python3 scripts/jatt-devsy.py launch work",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "Launch Personal JATT",
+      "command": "python3 scripts/jatt-devsy.py launch personal",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "Delete Work JATT Machine",
+      "command": "python3 scripts/jatt-devsy.py delete work",
+      "icon": "configure",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "Delete Personal JATT Machine",
+      "command": "python3 scripts/jatt-devsy.py delete personal",
+      "icon": "configure",
+      "runOnWorktreeCreate": false
+    }
+  ]
+}
