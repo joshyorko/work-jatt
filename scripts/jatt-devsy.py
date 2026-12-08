@@ -68,7 +68,7 @@ def main():
             path = state / f"{workspace_id}.json"
             save(path, {"id": workspace_id, "context": context, "pending": True})
             command = ["workspace", "up", repository, "--provider", "harvester", "--id", workspace_id,
-                       "--ide", "vscode-insiders", "--ide-launch", "auto",
+                       "--ide", "vscode" if args.profile == "work" else "vscode-insiders", "--ide-launch", "auto",
                        "--init-env", "WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", "--log-level", "info", "--log-output", "text"]
             if args.profile == "work":
                 command += ["--init-env", "WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest"]
