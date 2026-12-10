@@ -7,7 +7,7 @@ Fresh installs select the official nightly channel. Upstream documents the
 
 Offline tests exercise fresh and existing installations, prerequisite failures,
 installer/service failures, legacy-service refusal, telemetry persistence,
-setup serialization, and a bounded inactive-unit failure. They run the real
+Bedrock/GitHub credential persistence, git helper setup, setup serialization, and a bounded inactive-unit failure. They run the real
 setup script with stubbed download/systemd/T3 boundaries and a temporary home.
 No host or existing container service is changed by these tests.
 

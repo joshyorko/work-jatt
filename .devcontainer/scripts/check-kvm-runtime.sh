@@ -6,7 +6,7 @@ set -euo pipefail
 printf '\n=== KVM / krun availability ===\n'
 printf 'Review runtime preference: %s (auto, krun, or apptainer)\n' "${REVIEW_RUNTIME:-auto}"
 if [ ! -c /dev/kvm ]; then
-  echo 'WARNING: /dev/kvm is missing or is not a character device. Verify host KVM/nested virtualization and rebuild with Devsy Docker runArgs --device=/dev/kvm.'
+  echo 'WARNING: /dev/kvm is missing or is not a character device. Verify host KVM/nested virtualization and rebuild with the Compose /dev/kvm device mapping.'
 elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
   echo 'WARNING: /dev/kvm is not readable/writable. Check the device group and id output; rebuild with the Wolfi KVM group setup, then reconnect Devsy so sessions inherit the group. Do not chmod the host device.'
   ls -ln /dev/kvm

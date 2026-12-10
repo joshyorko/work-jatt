@@ -2,13 +2,15 @@ services:
   webtop:
     profiles: [desktop]
   work-jatt:
-    image: ghcr.io/joshyorko/room-of-requirement:wolfi-systemd
+    image: ${WORK_JATT_IMAGE:-ghcr.io/joshyorko/room-of-requirement:wolfi-systemd}
+    pull_policy: ${WORK_JATT_PULL_POLICY:-missing}
     privileged: true
     devices:
       - /dev/kvm:/dev/kvm
     environment:
       DEV_CONTAINERS_SKIP_GCOMPAT_INSTALL: "true"
       HOMEBREW_NO_ANALYTICS: "1"
+      TZ: Etc/UTC
       HEADROOM_BASE_URL: http://10.10.10.89/v1
       REVIEW_INHERIT_OMP_CONFIG: "1"
       REVIEW_RUNTIME: auto

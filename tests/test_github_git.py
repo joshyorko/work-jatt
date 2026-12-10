@@ -68,7 +68,7 @@ class GitHubGitTests(unittest.TestCase):
         self.git("config", "--global", "credential.helper", DEVSY_HELPER)
 
     def git(self, *arguments, input=None):
-        return subprocess.run(["git", *arguments], env=self.environment, text=True,
+        return subprocess.run(["git", *arguments], cwd=self.directory, env=self.environment, text=True,
                               input=input, capture_output=True, check=True).stdout
 
     @staticmethod
@@ -175,6 +175,57 @@ class GitHubGitTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertNotIn("git config --global --replace-all", calls)
                 self.assertNotIn("github.com", self.git("config", "--global", "--list"))
+
+    def check(self, **overrides):
+        environment = dict(DEV_CONTAINERS_SKIP_GCOMPAT_INSTALL="true", HOMEBREW_NO_ANALYTICS="1",
+                           REVIEW_INHERIT_OMP_CONFIG="1", HEADROOM_BASE_URL="http://proxy.test/v1",
+                           LUNA_FACTORY_ENABLED="0", LUNA_FACTORY_CAPACITY="3")
+        environment.update(overrides)
+        codex_home = self.directory / 'codex'
+        managed = codex_home / 'packages/standalone/current/bin/codex'
+        managed.parent.mkdir(parents=True, exist_ok=True)
+        managed.write_text('#!/bin/bash\necho codex-fixture\n')
+        managed.chmod(0o755)
+        launcher = self.directory / '.local/bin/codex'
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        if not launcher.is_symlink():
+            launcher.symlink_to(managed)
+        return self.run_script("check-review-runtime.sh", CHECK_GUARD,
+                               CODEX_HOME=str(codex_home), **environment)
+
+    def test_check_reports_ready_github_git_without_printing_credentials(self):
+        result, calls = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("github.com git credentials: READY", result.stdout)
+        self.assertIn("git ls-remote https://github.com/jyorko/work-jatt: READY", result.stdout)
+        self.assertNotIn("gho_secret_token", result.stdout + result.stderr)
+        self.assertIn("git credential fill GIT_TERMINAL_PROMPT=0", calls)
+        self.assertIn("git ls-remote https://github.com/jyorko/work-jatt.git HEAD GIT_TERMINAL_PROMPT=0", calls)
+
+    def test_check_warns_but_passes_when_git_would_prompt(self):
+        result, _ = self.check(TEST_CREDENTIALS="no", TEST_REMOTE="no")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARNING: git has no non-interactive credentials for github.com", result.stdout)
+        self.assertIn("WARNING: git cannot read https://github.com/jyorko/work-jatt", result.stdout)
+        self.assertIn("gh auth login", result.stdout)
+
+    def test_check_repository_comes_from_override_or_sanitized_origin(self):
+        for overrides, url in (
+            ({"TEST_ORIGIN": "https://user:ghp_inline@github.com/owner/repo.git"}, "https://github.com/owner/repo.git"),
+            ({"GITHUB_GIT_CHECK_REPOSITORY": "owner/private"}, "https://github.com/owner/private.git"),
+        ):
+            with self.subTest(overrides=overrides):
+                result, calls = self.check(**overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"git ls-remote {url} HEAD GIT_TERMINAL_PROMPT=0", calls)
+                self.assertNotIn("ghp_inline", result.stdout + result.stderr)
+
+    def test_check_without_a_github_origin_skips_the_read(self):
+        result, calls = self.check(TEST_ORIGIN="git@gitlab.com:owner/repo.git")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("GITHUB_GIT_CHECK_REPOSITORY", result.stdout)
+        self.assertFalse(any(call.startswith("git ls-remote") for call in calls))
+
 
 if __name__ == "__main__":
     unittest.main()

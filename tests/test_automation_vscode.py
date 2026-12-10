@@ -38,7 +38,9 @@ class AutomationTests(unittest.TestCase):
         # Replace every unrelated lifecycle child before any lifecycle invocation.
         for name in ('install-review-tools', 'install-review-package', 'build-fuse2fs',
                      'configure-headroom', 'check-review-runtime', 'stage-josh-room',
-                     'install-claude-code', 'stage-work-jatt-extension'):
+                     'install-claude-code', 'stage-work-jatt-extension',
+                     'ensure-systemd-user-manager', 'configure-github-git',
+                     'setup-provider-plugins'):
             (self.scripts / (name + '.sh')).write_text('#!/bin/bash\nexit 0\n')
         guard = self.root / 'guard.sh'
         guard.write_text('''brew() { echo 'Host brew forbidden' >&2; return 97; }

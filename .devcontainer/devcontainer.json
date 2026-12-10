@@ -38,7 +38,6 @@
         "/bin/bash",
         "${containerWorkspaceFolder}/.devcontainer/scripts/ensure-review-runtime.sh"
     ],
-    "workspaceMount": "",
     "postAttachCommand": [
         "/bin/bash",
         "${containerWorkspaceFolder}/.devcontainer/scripts/install-work-jatt-extension.sh"

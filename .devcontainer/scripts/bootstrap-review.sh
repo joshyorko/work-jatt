@@ -30,4 +30,5 @@ python3 "${SCRIPT_DIR}/stage-headroom-extension.py"
 
 # Keep proxy authentication separate from each client's OpenAI login.
 run_script configure-headroom.sh
+run_script configure-github-git.sh
 run_script check-review-runtime.sh
