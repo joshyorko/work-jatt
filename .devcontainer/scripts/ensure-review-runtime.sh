@@ -3,6 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
+/bin/bash "${SCRIPT_DIR}/ensure-systemd-user-manager.sh"
+# Before the check, so it reports whether git can reach github.com.
+/bin/bash "${SCRIPT_DIR}/configure-github-git.sh"
+
 if /bin/bash "${SCRIPT_DIR}/check-review-runtime.sh"; then
   /bin/bash "${SCRIPT_DIR}/configure-headroom.sh"
   /bin/bash "${SCRIPT_DIR}/install-claude-code.sh"

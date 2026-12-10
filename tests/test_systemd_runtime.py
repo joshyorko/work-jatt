@@ -132,6 +132,46 @@ class SystemdRuntimeTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(any(call.startswith("sudo ") for call in calls))
 
+    def test_startup_requires_user_manager_before_review_setup(self):
+        scripts = self.directory / "scripts"
+        scripts.mkdir()
+        startup = scripts / "ensure-review-runtime.sh"
+        shutil.copyfile(ROOT / ".devcontainer/scripts/ensure-review-runtime.sh", startup)
+        for filename, label in (
+            ("ensure-systemd-user-manager.sh", "manager"),
+            ("configure-github-git.sh", "github"),
+            ("check-review-runtime.sh", "review"),
+            ("configure-headroom.sh", "headroom"),
+            ("install-claude-code.sh", "claude"),
+            ("setup-provider-plugins.sh", "provider-plugins"),
+            ("prepare-vscode-extensions.sh", "prepare"),
+            ("stage-josh-room.sh", "extension"),
+            ("stage-work-jatt-extension.sh", "work-jatt-extension"),
+            ("stage-automation-vscode.sh", "automation-vscode"),
+        ):
+            (scripts / filename).write_text(
+                f'printf "{label}\\n" >> "$CALL_LOG"\n'
+                + ('exit "${TEST_RUNTIME_STATUS:-0}"\n' if label == "manager" else ""),
+            )
+        (scripts / "stage-headroom-extension.py").write_text(
+            'import os\n'
+            'with open(os.environ["CALL_LOG"], "a") as fh:\n'
+            '    fh.write("headroom-extension\\n")\n'
+        )
+        result, calls = self.run_script(startup, TEST_RUNTIME_STATUS="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["manager"])
+        self.log.unlink()
+        result, calls = self.run_script(startup)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            calls,
+            [
+                "manager", "github", "review", "headroom", "claude",
+                "provider-plugins", "prepare", "extension",
+                "work-jatt-extension", "automation-vscode", "headroom-extension",
+            ],
+        )
 
 
 if __name__ == "__main__":

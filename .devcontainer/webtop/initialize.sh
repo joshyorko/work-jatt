@@ -5,7 +5,7 @@ checkout=$(cd -- "${1:?Pass the checkout directory}" && pwd -P)
 profile=$checkout/.devcontainer/webtop
 image=${WORK_JATT_IMAGE:-}
 dynamic_ports=${WORK_JATT_DYNAMIC_WEBTOP_PORTS:-}
-if [[ -n $image && ! $image =~ ^ghcr\.io/jyorko/work-jatt-prebuild(:latest|@sha256:[a-f0-9]{64})$ ]]; then
+if [[ -n $image && ! $image =~ ^ghcr\.io/(jyorko|joshyorko)/work-jatt-prebuild(:latest|@sha256:[a-f0-9]{64})$ ]]; then
   printf 'Invalid Work JATT prebuild image reference\n' >&2
   exit 1
 fi

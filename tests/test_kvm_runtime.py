@@ -84,8 +84,8 @@ podman() {
         self.assertIn('VM launch remains unverified', result.stdout)
 
     def test_device_failures_are_actionable_and_allow_fallback(self):
-        for device, diagnostic in [('missing', '--device=/dev/kvm'),
-                                   ('regular', '--device=/dev/kvm'), ('denied', 'group')]:
+        for device, diagnostic in [('missing', 'Compose /dev/kvm device mapping'),
+                                   ('regular', 'Compose /dev/kvm device mapping'), ('denied', 'group')]:
             with self.subTest(device=device):
                 result = self.probe(device=device)
                 self.assertEqual(result.returncode, 0, result.stderr)

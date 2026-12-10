@@ -40,7 +40,11 @@ fi
 
 echo 'This stops and uninstalls T3 and removes its launcher and service configuration.'
 if [[ "${mode}" == host ]]; then
-    echo 'It also disables lingering, which can affect other background user services after logout.'
+    if [[ -f "${linger_marker}" && ! -L "${linger_marker}" ]]; then
+        echo 'It disables lingering enabled by this setup, which can affect other background user services after logout.'
+    else
+        echo 'Host lingering was not enabled by this setup and will be preserved.'
+    fi
 else
     echo 'Container lingering remains enabled for the Dev Container runtime.'
 fi

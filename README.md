@@ -87,7 +87,7 @@ After Codex and Claude Code are available, the container bootstrap and runtime
 repair hooks register the pinned `joshyorko/plugins` marketplace and enable
 RCC Automation for both providers. They also install the native Luna Factory
 V1 workflow and skill. The setup reads `.devcontainer/plugins.lock`; its
-current reviewed pin is `327d96660f833379076565fe52e79cd6ccd87359`.
+current reviewed pin is `435d4d07da4210c3672b97a4c3349a6b87ef0a71`.
 The shared provider setup is ported from
 [upstream PR #12](https://github.com/jyorko/work-jatt/pull/12), merged at
 `026e7fe6eda3742734822f96614ef39250b01d1c`; this fork deliberately invokes
@@ -107,6 +107,17 @@ Run `bash .devcontainer/scripts/setup-provider-plugins.sh --rollback` to remove
 only provider entries and unchanged V1 files recorded as created by Work-JATT.
 Existing settings, V2 workflow files, and any modified or unowned files are
 preserved.
+
+### Keeping pins current
+
+The [RCC Maintenance workflow](.github/workflows/rcc-maintenance.yml) runs the
+[maintenance robot](automation/maintenance-robot/README.md) only when it is
+dispatched manually. It updates `.devcontainer/plugins.lock` (validated with the
+same checkout and Luna Factory V1 staging checks as the setup script), the
+Josh Room pin, [rcc.env](rcc.env), GitHub Actions pins, and the robot's own
+Python packages, then opens or refreshes one pull request on
+`maintenance/automated`. Merging a plugins-pin update and rerunning the setup
+script moves Codex and Claude Code to the new RCC plugin.
 
 ## Josh Room extension
 
@@ -131,20 +142,14 @@ SHA-256 checksum, and stores it at
 extension installation happens only after the VS Code server is available.
 
 The version and SHA-256 checksum live in
-[.devcontainer/josh-room.env](.devcontainer/josh-room.env). To update to the
-latest published release, run from the repository root on the host or inside
-the devcontainer:
-
-    bash .vscode/update-josh-room.sh
-
-To pin a specific release instead, pass its version:
-
-    bash .vscode/update-josh-room.sh 0.1.35
-
-The updater reads the release's `SHA256SUMS`, downloads and verifies the VSIX,
-and only then changes the pin. You can also pass a known SHA-256 as the second
-argument. The devcontainer extension path stays the same across releases. The
-current pin is Josh Room 0.1.35.
+[.devcontainer/josh-room.env](.devcontainer/josh-room.env). The
+[maintenance robot](automation/maintenance-robot/README.md) keeps them on the
+newest stable `vX.Y.Z-standalone-vsix` release: it reads the release's
+`SHA256SUMS`, downloads and verifies the VSIX with
+`.devcontainer/scripts/stage-josh-room.sh`, and only then proposes the new pin
+in its pull request. To pin a release by hand, edit both values in that file and
+run `bash .devcontainer/scripts/stage-josh-room.sh` to verify them.
+The devcontainer extension path stays the same across releases.
 Staging uses the current user's `~/.cache/josh-room`; set
 `JOSH_ROOM_CACHE_DIR` to override it.
 
@@ -339,3 +344,16 @@ native Claude Code and forwards the supported service credentials.
 Omarchy Webtop is optional: the default starts only Work-JATT. Run
 **Omarchy: Build and start Webtop** when you want the desktop. See
 [Webtop setup](.devcontainer/webtop/README.md).
+
+## Harvester registry image
+
+The **Publish Harvester image** workflow builds the Work-JATT runtime tools
+into `ghcr.io/joshyorko/work-jatt-prebuild`. It tags each image with its Git commit
+and records the digest in the run summary. Give the Harvester Docker host pull
+access to the package, then set `WORK_JATT_IMAGE` in
+`.devcontainer/webtop/.env` to the digest reference from that summary.
+
+Devsy resolves the image from the Compose service for this workspace.
+`--prebuild-repo` applies to Devsy's image build lookup and does not select
+the image for Compose startup. Codespaces templates are published separately
+by GitHub. Workspace hooks still prepare the user home at launch.
