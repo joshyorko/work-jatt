@@ -14,7 +14,7 @@ import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from maintenance_robot import github_actions, josh_room, python_packages, rcc_release, uv_tool  # noqa: E402
+from maintenance_robot import github_actions, josh_room, python_packages, rcc_release  # noqa: E402
 from maintenance_robot.common import GitHub, MaintenanceError, PhaseResult  # noqa: E402
 from maintenance_robot.env_files import read_env, write_env  # noqa: E402
 from maintenance_robot.report import render_pr_body, run_phases, to_report  # noqa: E402
@@ -235,78 +235,47 @@ class PythonPackagesTests(PhaseCase):
     def test_moves_to_newest_stable_unyanked_release_within_the_cap(self):
         releases = {"4.1.1": [{}], "4.2.0": [{}], "4.3.0": [{"yanked": True}], "4.4.0rc1": [{}], "5.0.0": [{}]}
         result = python_packages.update(self.repo, self.allowlists, client=self.client(releases))
-        self.assertEqual(self.conda.read_text(), "    - pip:\n        - robocorp-tasks==4.2.0\n")
+        self.assertEqual(self.conda.read_text(), "    - pip:\n        - robocorp-tasks==4.2.0 # https://pypi.org/project/robocorp-tasks\n")
         self.assertEqual(result.changed_files, ["conda.yaml"])
 
+    def test_repairs_link_without_a_version_change_once_and_keeps_notes(self):
+        self.conda.write_text("    - pip:\n        - robocorp-tasks==4.1.1 # keep this note\n")
+        client = self.client({"4.1.1": [{}]})
+        result = python_packages.update(self.repo, self.allowlists, client=client)
+        self.assertEqual(result.changed_files, ["conda.yaml"])
+        self.assertEqual(result.changes, [])
+        body = render_pr_body([result])
+        self.assertIn("Refreshed the PyPI link for robocorp-tasks", body)
+        self.assertNotIn("| Area |", body)
+        self.assertIn("4.1.1 # https://pypi.org/project/robocorp-tasks  keep this note\n", self.conda.read_text())
+        self.assertFalse(python_packages.update(self.repo, self.allowlists, client=client).updated)
 
-class UvToolTests(PhaseCase):
-    CONDA = """rcc:
-  layers:
-    - provider: uv-runtime
-      tool-lock:
-        version: 0.13.13
-        target: x86_64-unknown-linux-gnu
-        archiveSHA256: {old}
-        binarySHA256: {old}
-      packages:
-        - python=3.13.11
-""".replace("{old}", OTHER)
+    def test_replaces_stale_url_with_canonical_project_name(self):
+        self.allow("python_packages.json", {"packages": {"gitpython": {"max_major": None, "targets": ["conda.yaml"]}}})
+        self.conda.write_text("  - gitpython==3.2.1 # https://pypi.org/project/gitpython/3.2.1/\n")
+        metadata = {"info": {"name": "GitPython"}, "releases": {"3.2.1": [{}]}}
+        client = FakeGitHub(texts={"https://pypi.org/pypi/gitpython/json": json.dumps(metadata)})
+        python_packages.update(self.repo, self.allowlists, client=client)
+        self.assertEqual(self.conda.read_text(), "  - gitpython==3.2.1 # https://pypi.org/project/GitPython\n")
 
-    def setUp(self):
-        super().setUp()
-        self.conda = self.write("conda.yaml", self.CONDA)
-        self.allow("uv_tool.json", {"repo": "astral-sh/uv", "max_major": None, "conda_file": "conda.yaml"})
-        self.github = FakeGitHub(releases={"astral-sh/uv": [
-            release("0.14.0-rc.1", prerelease=True), release("0.14.0"), release("0.13.13")]})
-        self.calls = []
-
-    def runner(self, lock=None, returncode=0):
-        def run(args, **kwargs):
-            self.calls.append((args, kwargs["env"]["ROBOCORP_HOME"]))
-            output = Path(args[args.index("--output") + 1])
-            output.write_text(json.dumps(lock or {"version": "0.14.0", "target": "x86_64-unknown-linux-gnu",
-                                                  "archiveSHA256": DIGEST, "binarySHA256": DIGEST}))
-            return subprocess.CompletedProcess(args, returncode, "", "")
-        return run
-
-    def update(self, runner):
-        with unittest.mock.patch("shutil.which", return_value="/stub/rcc"):
-            return uv_tool.update(self.repo, self.allowlists, github=self.github, runner=runner)
-
-    def test_rewrites_only_the_lock_from_rcc_uv_lock(self):
-        result = self.update(self.runner())
-        expected = self.CONDA.replace("version: 0.13.13", "version: 0.14.0").replace(OTHER, DIGEST)
-        self.assertEqual(self.conda.read_text(), expected)
-        args, home = self.calls[0]
-        self.assertEqual(args[1:6], ["--silent", "holotree", "uv-lock", "--version", "0.14.0"])
-        self.assertNotEqual(home, os.environ.get("ROBOCORP_HOME"))
-        self.assertEqual((result.changes[0]["before"], result.changes[0]["after"]), ("0.13.13", "0.14.0"))
-
-    def test_bad_lock_or_failed_command_leaves_conda_yaml(self):
-        for runner in (self.runner(returncode=1),
-                       self.runner(lock={"version": "0.14.0", "target": "aarch64-apple-darwin",
-                                         "archiveSHA256": DIGEST, "binarySHA256": DIGEST}),
-                       self.runner(lock={"version": "0.13.0", "target": "x86_64-unknown-linux-gnu",
-                                         "archiveSHA256": DIGEST, "binarySHA256": DIGEST})):
-            with self.subTest(), self.assertRaises(MaintenanceError):
-                self.update(runner)
-        self.assertEqual(self.conda.read_text(), self.CONDA)
-
-    def test_current_lock_is_left_alone(self):
-        self.github.releases["astral-sh/uv"] = [release("0.13.13")]
-        self.assertFalse(self.update(self.runner()).updated)
-        self.assertEqual(self.calls, [])
+    def test_uv_is_an_ordinary_top_level_pin(self):
+        self.allow("python_packages.json", {"packages": {"uv": {"max_major": None, "targets": ["conda.yaml"]}}})
+        self.conda.write_text("dependencies:\n  - python=3.13.11\n  - uv==0.13.13\n")
+        client = FakeGitHub(texts={"https://pypi.org/pypi/uv/json": json.dumps({"releases": {"0.14.0": [{}]}})})
+        python_packages.update(self.repo, self.allowlists, client=client)
+        self.assertEqual(self.conda.read_text(), "dependencies:\n  - python=3.13.11\n  - uv==0.14.0 # https://pypi.org/project/uv\n")
 
 
 class PipPinDowngradeTests(PhaseCase):
     URL = "https://pypi.org/pypi/robocorp-tasks/json"
 
     def test_never_downgrades(self):
-        conda = self.write("conda.yaml", "        - robocorp-tasks==4.1.1\n")
+        original = "        - robocorp-tasks==4.1.1 # https://pypi.org/project/robocorp-tasks\n"
+        conda = self.write("conda.yaml", original)
         self.allow("python_packages.json", {"packages": {"robocorp-tasks": {"max_major": None, "targets": ["conda.yaml"]}}})
         client = FakeGitHub(texts={self.URL: json.dumps({"releases": {"4.0.0": [{}]}})})
         self.assertFalse(python_packages.update(self.repo, self.allowlists, client=client).updated)
-        self.assertEqual(conda.read_text(), "        - robocorp-tasks==4.1.1\n")
+        self.assertEqual(conda.read_text(), original)
 
 
 class ReportTests(PhaseCase):
@@ -331,6 +300,33 @@ class ReportTests(PhaseCase):
 
 
 class GitHubClientTests(unittest.TestCase):
+    @unittest.mock.patch.dict(os.environ, {"GITHUB_TOKEN": "", "GH_TOKEN": ""})
+    @unittest.mock.patch("shutil.which", return_value="/stub/gh")
+    @unittest.mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "saved-login\n", ""))
+    def test_saved_login_only_used_for_github_api_requests(self, gh, which):
+        runner = unittest.mock.Mock(return_value=subprocess.CompletedProcess([], 0, "[]", ""))
+        client = GitHub(runner=runner)
+        client.text("https://api.github.com.example.org/file")
+        gh.assert_not_called()
+        self.assertEqual(runner.call_args.kwargs["input"], "")
+        client.api("/repos/example/releases")
+        client.api("/repos/example/releases?page=2")
+        gh.assert_called_once()
+        self.assertEqual(gh.call_args.args[0], ["/stub/gh", "auth", "token", "--hostname", "github.com"])
+        self.assertEqual(runner.call_args.kwargs["input"], "Authorization: Bearer saved-login\n")
+        self.assertNotIn("saved-login", " ".join(runner.call_args.args[0]))
+
+    @unittest.mock.patch.object(GitHub, "_gh_cli_token")
+    def test_environment_tokens_take_precedence_and_empty_override_stays_anonymous(self, gh):
+        runner = unittest.mock.Mock(return_value=subprocess.CompletedProcess([], 0, "[]", ""))
+        for token, primary, expected in [(None, "primary", "primary"), (None, "", "secondary"), ("", "primary", "")]:
+            with self.subTest(token=token, primary=primary), unittest.mock.patch.dict(
+                os.environ, {"GITHUB_TOKEN": primary, "GH_TOKEN": "secondary"}
+            ):
+                GitHub(runner=runner, token=token).api("/repos/example/releases")
+                self.assertEqual(runner.call_args.kwargs["input"], f"Authorization: Bearer {expected}\n" if expected else "")
+        gh.assert_not_called()
+
     def test_stable_releases_reads_every_page(self):
         pages = {1: [release(f"v1.0.{n}") for n in range(100)], 2: [release("v0.9.0"), release("v2.0.0-rc", prerelease=True)]}
         urls = []
