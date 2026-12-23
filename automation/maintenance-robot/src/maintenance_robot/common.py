@@ -79,7 +79,7 @@ class GitHub:
 
     def __init__(self, runner: Runner = subprocess.run, token: str | None = None):
         self.runner = runner
-        self.token = token if token is not None else os.environ.get("GITHUB_TOKEN", "")
+        self.token = token if token is not None else (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN", ""))
 
     def _curl(self, url: str, headers: list[str], timeout: int) -> str:
         args = [
