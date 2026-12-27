@@ -19,7 +19,7 @@ services:
       WORK_JATT_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
     volumes:
       - type: bind
-        source: /var/run/docker.sock
+        source: ${WORK_JATT_SOCKET:-/var/run/docker.sock}
         target: /var/run/docker.sock
         bind:
           create_host_path: false

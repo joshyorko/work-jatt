@@ -1,5 +1,42 @@
 # Work Jatt
 
+## Launch with Devsy on Harvester
+
+The two original T3 launch buttons use the configured Docker VM image and
+cloud-init. Their Rocky 10 Podman variants select a fresh VM per launch.
+Work uses the `work` context, `jyorko/work-jatt`, VS Code and the work prebuild.
+Personal uses `default`, `joshyorko/work-jatt`, VS Code Insiders and Wolfi with KVM.
+Both delete buttons require the exact tracked workspace ID and verify the machine
+identity in the corresponding context before deleting it.
+
+Use Devsy with `--provider-option` and `--log-format` (tested on 1.35.1).
+Configure Harvester 1.4.0 or newer in each context and refresh its image
+catalog after importing the x86_64 Rocky 10.2 GenericCloud image as `rocky-10.2`.
+The launcher resolves that name to its unique catalog ID. Keep the Docker
+settings in place. Rocky supplies its own managed SSH key and user data only
+for the new machine.
+
+```sh
+python3 scripts/jatt-devsy.py launch work --runtime podman
+python3 scripts/jatt-devsy.py launch personal --runtime podman
+```
+
+Omit `--runtime` for Docker. Use `--branch NAME --headless` for a test checkout
+without opening an editor. Start the [desktop](.devcontainer/webtop/README.md)
+from the primary workspace. Forward `webtop:3000` privately. Access to the
+rootful runtime socket grants control of the VM, so use trusted checkouts.
+
+### Why Rocky uses a separate bootstrap
+
+On a fresh Rocky 10.2 VM, Harvester 1.4.0's `rocky-10-podman-compose-v1`
+installed Podman and Compose successfully. Its unprivileged `cloud-init status
+--wait` probe exited 1 with permission denied on `/run/cloud-init/cloud.cfg`.
+The same command with sudo returned 0 and the socket answered `_ping`.
+The image also needed VKMS loaded for a software desktop.
+[The JATT bootstrap](scripts/rocky-10-webtop.yaml) keeps cloud-init data
+private, loads VKMS, checks the Compose binary against the provider's pinned
+checksum and publishes the wrapper after the rootful API responds.
+
 ## Start the T3 service
 
 The devcontainer selects the verified `wolfi-systemd` image, pinned to its tested

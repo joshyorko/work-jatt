@@ -5,6 +5,11 @@ checkout=$(cd -- "${1:?Pass the checkout directory}" && pwd -P)
 profile=$checkout/.devcontainer/webtop
 image=${WORK_JATT_IMAGE:-}
 dynamic_ports=${WORK_JATT_DYNAMIC_WEBTOP_PORTS:-}
+socket=${WORK_JATT_SOCKET:-}
+case "$socket" in
+  ''|/var/run/docker.sock|/run/podman/podman.sock) ;;
+  *) printf 'Invalid Work JATT socket path\n' >&2; exit 1 ;;
+esac
 if [[ -n $image && ! $image =~ ^ghcr\.io/(jyorko|joshyorko)/work-jatt-prebuild(:latest|@sha256:[a-f0-9]{64})$ ]]; then
   printf 'Invalid Work JATT prebuild image reference\n' >&2
   exit 1
@@ -38,8 +43,12 @@ if [[ -e $profile/.env ]]; then
       printf '\n%s\n' "$setting" >> "$profile/.env"
     fi
   done <<< "$defaults"
-  if [[ -n $image || $dynamic_ports == 1 ]]; then
+  if [[ -n $image || -n $socket || $dynamic_ports == 1 ]]; then
     cp -- "$profile/.env" "$settings"
+    if [[ -n $socket ]]; then
+      sed -i -E '/^[[:space:]]*WORK_JATT_SOCKET[[:space:]]*=/d' "$settings"
+      printf '\nWORK_JATT_SOCKET=%s\n' "$socket" >> "$settings"
+    fi
     if [[ -n $image ]]; then
       sed -i -E '/^[[:space:]]*WORK_JATT_(IMAGE|PULL_POLICY)[[:space:]]*=/d' "$settings"
       write_image_settings >> "$settings"
@@ -55,6 +64,7 @@ fi
 {
   printf 'WEBTOP_PROJECT_NAME=work-jatt-webtop-%s\n' "$(printf '%s' "$checkout" | sha256sum | cut -c1-12)"
   printf 'WEBTOP_WORKSPACE_DIR=%s\n' "$checkout"
+  printf 'WORK_JATT_SOCKET=%s\n' "${socket:-/var/run/docker.sock}"
   printf 'WEBTOP_PUID=1000\nWEBTOP_PGID=1000\n'
   if [[ $dynamic_ports == 1 ]]; then
     sed -E '/^[[:space:]]*WEBTOP_(HTTP|HTTPS)_PORT[[:space:]]*=/d' "$profile/.env.example"

@@ -1,0 +1,68 @@
+import json
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+main = runpy.run_path(str(ROOT / "scripts/jatt-devsy.py"))["main"]
+
+
+class LauncherTests(unittest.TestCase):
+    def test_buttons_and_safe_teardown(self):
+        buttons = json.loads((ROOT / "t3.json").read_text())["scripts"]
+        self.assertEqual(len(buttons), 6)
+        self.assertFalse(any(b["runOnWorktreeCreate"] for b in buttons))
+        for profile, context, owner, ide in (
+            ("work", "work", "jyorko", "vscode"),
+            ("personal", "default", "joshyorko", "vscode-insiders"),
+        ):
+            for runtime in ("docker", "podman"):
+                with self.subTest(profile=profile, runtime=runtime), tempfile.TemporaryDirectory() as tmp:
+                    args = ["launch", profile] + (["--runtime", runtime] if runtime == "podman" else [])
+                    self.assertIn("python3 scripts/jatt-devsy.py " + " ".join(args),
+                                  [b["command"] for b in buttons])
+                    self.exercise(tmp, args, context, owner, ide, runtime)
+
+    def exercise(self, tmp, args, context, owner, ide, runtime):
+        repo = f"https://github.com/{owner}/work-jatt"
+        machine = {"machineId": "machine1", "autoDelete": True}
+        workspace = {"id": "mark-igor-01", "uid": "uid1", "creationTimestamp": "now",
+                     "provider": {"name": "harvester"}, "source": {"gitRepository": repo},
+                     "machine": machine}
+        catalog = [{"displayName": "rocky-10.2", "value": "default/test-image"}]
+        config = {"version": "v1.4.0", "options": {"HARVESTER_IMAGE_CHOICE": {"enum": catalog}}}
+        devsy = Mock(return_value=Mock(stdout=json.dumps({"harvester": {"config": config}})))
+        live = Mock(side_effect=[[], [workspace], [workspace], [workspace], []])
+        with patch.dict(os.environ, XDG_STATE_HOME=tmp), patch.dict(
+            main.__globals__, devsy=devsy, workspaces=live
+        ), patch("secrets.choice", return_value=workspace["id"]), patch("sys.argv", ["jatt", *args]):
+            main()
+            cmd = devsy.call_args.args
+            self.assertEqual(cmd[:4], (context, "workspace", "up", repo))
+            self.assertEqual(cmd[cmd.index("--ide") + 1], ide)
+            self.assertIn("WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", cmd)
+            self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd, context == "work")
+            if runtime == "podman":
+                self.assertIn("HARVESTER_IMAGE_CHOICE=default/test-image", cmd)
+                self.assertIn("HARVESTER_CLOUD_INIT_PROFILE=", cmd)
+                self.assertIn(f"HARVESTER_USER_DATA_FILE={ROOT / 'scripts/rocky-10-webtop.yaml'}", cmd)
+                self.assertIn("HARVESTER_CLOUD_INIT_TEMPLATE=", cmd)
+                self.assertIn("HARVESTER_CONTAINER_RUNTIME=podman", cmd)
+                self.assertIn("WORK_JATT_SOCKET=/run/podman/podman.sock", cmd)
+            else:
+                self.assertNotIn("--provider-option", cmd)
+                self.assertIn("WORK_JATT_SOCKET=/var/run/docker.sock", cmd)
+            devsy.reset_mock()
+            with patch("sys.argv", ["jatt", "delete", args[1]]), patch("builtins.input", return_value=workspace["id"]):
+                machine["machineId"] = "replacement"
+                with self.assertRaisesRegex(ValueError, "identity changed"):
+                    main()
+                devsy.assert_not_called()
+                machine["machineId"] = "machine1"
+                main()
+                self.assertEqual(devsy.call_args.args[:4], (context, "workspace", "delete", workspace["id"]))
+                self.assertFalse(list(Path(tmp).rglob("*.json")))

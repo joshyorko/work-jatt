@@ -14,6 +14,18 @@
       "runOnWorktreeCreate": false
     },
     {
+      "name": "Launch Work JATT (Rocky 10 Podman)",
+      "command": "python3 scripts/jatt-devsy.py launch work --runtime podman",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
+      "name": "Launch Personal JATT (Rocky 10 Podman)",
+      "command": "python3 scripts/jatt-devsy.py launch personal --runtime podman",
+      "icon": "play",
+      "runOnWorktreeCreate": false
+    },
+    {
       "name": "Delete Work JATT Machine",
       "command": "python3 scripts/jatt-devsy.py delete work",
       "icon": "configure",
