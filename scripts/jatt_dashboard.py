@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local T3 dashboard for JATT. Only explicit POSTs start jobs."""
 import socket
+import sys
 
 HOST = "127.0.0.1"
 PORT = 18763
@@ -14,9 +15,10 @@ def reserve():
         return None
 
 
-listener = reserve() if __name__ == "__main__" else None
+listener = reserve() if __name__ == "__main__" and len(sys.argv) == 1 else None
 
 import argparse
+import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -27,8 +29,8 @@ import pwd
 import re
 import runpy
 import secrets
+import struct
 import subprocess
-import sys
 import threading
 import time
 from datetime import datetime
@@ -165,6 +167,9 @@ class Dashboard:
     def __init__(self):
         self.lock = threading.Condition()
         self.revision = 0
+        self.instance = secrets.token_hex(12)
+        self.stopping = False
+        self.pairing = 0
         self.token = secrets.token_urlsafe(32)
         self.job = None
         self.inventory = {"images": {}, "machines": [], "loading": True}
@@ -222,7 +227,7 @@ class Dashboard:
         self.lock.notify_all()
 
     def watch(self):
-        while True:
+        while not self.stopping:
             self.refresh.clear()
             self.inspect()
             self.refresh.wait(30)
@@ -235,10 +240,21 @@ class Dashboard:
                 machines.append(dict(machine, port=self.local_port(key, "webtop"),
                                      t3=self.local_port(key, "t3"), tasks=self.tasks.get(key, {}).copy()))
             return dict(self.inventory, machines=machines, job=self.job, token=self.token,
-                        sky=self.sky, revision=self.revision)
+                        sky=self.sky, revision=self.revision, instance=self.instance)
+
+    def begin_stop(self):
+        with self.lock:
+            if self.stopping or self.pairing or (self.job and self.job["busy"]) or any(
+                    task["busy"] for group in self.tasks.values() for task in group.values()):
+                return False
+            self.stopping = True
+            self.refresh.set()
+            return True
 
     def submit(self, data, token):
         with self.lock:
+            if self.stopping:
+                return 409
             if not secrets.compare_digest(self.token, token):
                 return 403
             if not check_request(data) or data["action"] == "pair":
@@ -451,8 +467,9 @@ class Dashboard:
             if not secrets.compare_digest(self.token, token):
                 return 403, b""
             port = self.local_port(key, "t3")
-            if not port or (self.job and self.job["busy"]):
+            if self.stopping or not port or (self.job and self.job["busy"]):
                 return 409, b""
+            self.pairing += 1
             self.token = secrets.token_urlsafe(32)
             self.changed()
         profile, name = key
@@ -469,9 +486,14 @@ class Dashboard:
             return 200, json.dumps({"token": value}).encode()
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
             return 502, b""
+        finally:
+            with self.lock:
+                self.pairing -= 1
 
     def forward(self, key, context, service, remote_port):
         with self.connect_lock:
+            if self.stopping:
+                raise RuntimeError("Dashboard stopping")
             existing = self.local_port(key, service)
             if existing and listening(existing, service):
                 return existing
@@ -588,9 +610,95 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400)
 
 
+def control_address():
+    # Linux abstract sockets disappear on exit. Scope commands to this checkout.
+    checkout = hashlib.sha256(os.fsencode(ROOT)).hexdigest()
+    return f"\0jatt-{os.getuid()}-{PORT}-{checkout}"
+
+
+def same_user(sock):
+    _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    return uid == os.getuid()
+
+
+def accept_stop(control, server):
+    while True:
+        conn, _ = control.accept()
+        with conn:
+            try:
+                conn.settimeout(2)
+                if not same_user(conn) or conn.recv(16) != b"stop":
+                    continue
+                if not server.app.begin_stop():
+                    conn.sendall(b"busy")
+                    continue
+                server.shutdown()
+                server.closed.wait()
+                control.close()
+                conn.sendall(b"stopped")
+                return
+            except OSError:
+                if server.app.stopping:
+                    return
+
+
+def stop_dashboard():
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(60)
+        try:
+            client.connect(control_address())
+        except ConnectionRefusedError:
+            probe = reserve()
+            if probe is None:
+                sys.exit("Another checkout or an older server owns the port. Stop it in its JATT terminal first.")
+            probe.close()
+            print("JATT is already stopped.")
+            return
+        if not same_user(client):
+            sys.exit("This JATT server belongs to another user.")
+        client.sendall(b"stop")
+        reply = client.recv(16)
+        if reply == b"busy":
+            sys.exit("JATT is busy. Finish the active job or task and try again.")
+        if reply != b"stopped":
+            sys.exit("Could not confirm JATT stopped.")
+        print("JATT stopped.")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT.parent, text=True).strip()
+
+
+def clean_main():
+    if git("branch", "--show-current") != "main" or git("status", "--porcelain"):
+        sys.exit("Update requires a clean main checkout. No code was changed.")
+    return git("rev-parse", "HEAD")
+
+
+def update_target():
+    head = clean_main()
+    git("fetch", "--no-tags", "origin", "refs/heads/main")
+    target = git("rev-parse", "FETCH_HEAD")
+    if git("merge-base", head, target) != head:
+        sys.exit("Local main has commits outside origin/main. JATT is unchanged.")
+    return head, target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("action", nargs="?", choices=("stop", "restart", "update"))
+    args = parser.parse_args()
+    if args.action:
+        target = update_target() if args.action == "update" else None
+        stop_dashboard()
+        if args.action == "stop":
+            return
+        if target:
+            head, revision = target
+            if clean_main() != head:
+                sys.exit("Checkout changed during update. JATT stopped. Check main and restart.")
+            subprocess.run(["git", "merge", "--ff-only", revision], cwd=ROOT.parent, check=True)
+        os.execv(sys.executable, [sys.executable, "-B", str(Path(__file__).resolve())])
     if listener is None:
         conn = http.client.HTTPConnection(HOST, PORT, timeout=2)
         try:
@@ -608,16 +716,26 @@ def main():
     server.socket = listener
     server.address = f"{HOST}:{PORT}"
     server.app = Dashboard()
-    threading.Thread(target=server.app.watch, daemon=True).start()
-    print("JATT at http://" + server.address, flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
-        for key in list(server.app.tunnels):
-            server.app.disconnect(key)
+    server.closed = threading.Event()
+    with socket.socket(socket.AF_UNIX) as control:
+        control.bind(control_address())
+        control.listen(2)
+        worker = threading.Thread(target=accept_stop, args=(control, server), daemon=True)
+        worker.start()
+        threading.Thread(target=server.app.watch, daemon=True).start()
+        print("JATT at http://" + server.address, flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+            with server.app.connect_lock:
+                for key in list(server.app.tunnels):
+                    server.app.disconnect(key)
+            server.closed.set()
+            if server.app.stopping:
+                worker.join()
 
 
 if __name__ == "__main__":

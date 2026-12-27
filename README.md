@@ -7,6 +7,29 @@ a local panel. Opening it or creating a worktree never provisions a machine.
 If the preview opens before the server is ready, reload it after the terminal
 prints the loopback address. Running JATT again reuses the existing server.
 
+### Dashboard controls on Linux
+
+Use the T3 scripts menu even when the dashboard is offline. The same commands
+work from the checkout that started JATT.
+
+| T3 script | Terminal command | Effect |
+| --- | --- | --- |
+| JATT | `python3 -B scripts/jatt_dashboard.py` | Open or start the dashboard. |
+| Restart JATT | `python3 -B scripts/jatt_dashboard.py restart` | Start with the current local code. |
+| Update & Restart JATT | `python3 -B scripts/jatt_dashboard.py update` | Fast-forward a clean `main` to `origin/main` and start the updated code. |
+| Stop JATT | `python3 -B scripts/jatt_dashboard.py stop` | Close the dashboard and local forwards. |
+
+The controls refuse to stop active jobs, tasks or pairing requests. Restarting
+briefly disconnects local forwards. Running VMs and selected images stay in place.
+Keep the new server terminal open. Connected dashboards reload after restart.
+
+**First upgrade from an older dashboard:** once jobs and tasks finish, press
+Ctrl+C in its original JATT terminal. Run `git pull --ff-only origin main` on
+your clean Personal main checkout, then choose **JATT**. Reload an older tab
+once to pick up automatic refresh.
+
+### Launch a workspace
+
 1. Under **VM images**, check the images you want and click **Prebuild**.
    The button names your selection. You can build just one system, or
    select both to build in sequence. Unchecked images keep their selections.

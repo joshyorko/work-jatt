@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-let state, pending = false, selected, signature = "", started;
+let state, pending = false, reconnecting = false, selected, signature = "", started;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 function duration(start, end = Date.now()/1000) {
   const seconds = Math.max(0, Math.floor(end - start));
@@ -8,7 +8,7 @@ function duration(start, end = Date.now()/1000) {
 }
 document.addEventListener("click", event => {
   const button = event.target.closest("button, a");
-  if (!button || reduce.matches) return;
+  if (!button || button.classList.contains("secret") || reduce.matches) return;
   button.animate([{transform:"scale(.96)", filter:"brightness(1.4)"}, {transform:"scale(1.015)"}, {transform:"scale(1)"}],
     {duration:260, easing:"cubic-bezier(.16,.84,.35,1)"});
 }, true);
@@ -149,8 +149,10 @@ function draw() {
   const job = elsewhere ? null : state.job;
   const busy = !!(pending || loading || state.job?.busy);
   el("context").textContent = "devsy / " + (profile === "personal" ? "default" : "work");
-  if (state.sky?.account) sky(state.sky, machines);
-  el("live").textContent = loading ? "Checking…" : errors?.length ? "Check " + errors.join(", ") : "● Connected";
+  if (state.sky?.account) sky(state.sky, machines, job);
+  el("live").textContent = reconnecting ? "Reconnecting…" : loading ? "Checking…" :
+    errors?.length ? "Check " + errors.join(", ") : "● Connected";
+  el("live").classList.toggle("offline", reconnecting || !!errors?.length);
   el("ide").textContent = profile === "work" ? "VS Code" : "VS Code Insiders";
   el("go").disabled = pending;
   el("build").classList.add("primary");
@@ -159,6 +161,7 @@ function draw() {
     building ? "Launch will be available when the build finishes." :
     !images[profile]?.[state.launchTargets?.[runtime]] ? "Prebuild the selected system to launch." : "";
   drawBuilds(profile, job);
+  if (reconnecting) el("go").disabled = el("build").disabled = true;
   el("job").hidden = !job;
   started = job?.busy ? job.start : undefined;
   if (job) {
@@ -173,7 +176,6 @@ function draw() {
     el(id).setAttribute("aria-busy", String(!!job?.busy && job.action === kind));
   }
   const launching = job?.busy && job.action === "launch" && job.workspace;
-  document.body.classList.toggle("launching", Boolean(launching));
   const next = JSON.stringify([profile, machines, busy, loading, launching, errors]);
   if (next !== signature) {
     signature = next;
@@ -197,15 +199,25 @@ function draw() {
     }
   }
 }
+function disconnected() {
+  reconnecting = true;
+  el("live").textContent = "Reconnecting…";
+  el("live").classList.add("offline");
+  el("go").disabled = el("build").disabled = true;
+  if (state?.sky?.account) {
+    const profile = el("launch").elements.profile.value;
+    sky(state.sky, state.machines.filter(m => m.profile === profile), null);
+  }
+}
 async function refresh() {
   try {
     const res = await fetch("/status", {cache:"no-store"});
     if (!res.ok) throw Error();
     state = await res.json();
+    reconnecting = false;
     draw();
   } catch {
-    el("live").textContent = "Reconnecting…";
-    el("go").disabled = el("build").disabled = true;
+    disconnected();
   }
 }
 async function send(data) {
@@ -264,11 +276,14 @@ document.onchange = () => {
 };
 const updateSky = landscape(document.querySelector(".landscape"));
 function prefsKey() { return "jatt.display." + state.sky.account; }
-function sky(info, machines = state.machines.filter(m => m.profile === el("launch").elements.profile.value)) {
+function sky(info, machines, job) {
   const prefs = JSON.parse(localStorage.getItem(prefsKey()) || "{}");
   el("who").textContent = prefs.name || info.name;
-  el("clock").textContent = [prefs.city || info.city, info.time].filter(Boolean).join(" · ");
-  updateSky(info.height, machines.filter(m => m.state === "Running"));
+  el("city").textContent = prefs.city || info.city;
+  el("time").textContent = info.time;
+  const online = !reconnecting && !state.loading && !state.errors?.includes(el("launch").elements.profile.value);
+  updateSky(info.height, machines.filter(m => m.state === "Running"),
+    online && job?.busy && job.action === "launch" && job.workspace ? job.start : null, online);
 }
 el("who").onclick = () => {
   const prefs = JSON.parse(localStorage.getItem(prefsKey()) || "{}");
@@ -314,14 +329,19 @@ el("delete").onsubmit = e => {
   send({action:"delete", ...selected, confirm:el("typed").value});
 };
 const stream = new EventSource("/events");
+let instance;
 stream.onmessage = event => {
   state = JSON.parse(event.data);
+  if (instance && state.instance !== instance) {
+    stream.close();
+    location.reload();
+    return;
+  }
+  instance = state.instance;
+  reconnecting = false;
   draw();
 };
-stream.onerror = () => {
-  el("live").textContent = "Reconnecting…";
-  el("go").disabled = el("build").disabled = true;
-};
+stream.onerror = disconnected;
 setInterval(() => {
   if (started) el("elapsed").textContent = duration(started);
 }, 1000);

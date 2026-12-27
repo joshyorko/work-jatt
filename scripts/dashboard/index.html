@@ -17,7 +17,9 @@
 <span id="context"></span></div>
 <header>
 <canvas class="landscape" aria-hidden="true"></canvas>
-<div class="branding"><span class="eyebrow">HARVESTER</span><h1>JATT</h1><span id="live">Connecting</span></div><div class="personalize"><button id="who" title="Edit display name and city"></button><time id="clock"></time></div>
+<button type="button" class="secret" id="sky-secret" title="Connect the stars" aria-pressed="false" hidden></button>
+<button type="button" class="secret" id="lake-secret" title="Call the duck’s lake friend" aria-pressed="false" hidden></button>
+<div class="branding"><span class="eyebrow">HARVESTER</span><h1>JATT</h1><span id="live" role="status">Connecting</span></div><div class="personalize"><button id="who" title="Edit display name and city"></button><div id="clock"><span id="city"></span><time id="time"></time></div></div>
 </header>
 <div id="job" hidden>
   <div class="jobline"><strong id="stage" role="status"></strong><time id="elapsed"></time></div>

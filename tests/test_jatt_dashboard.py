@@ -38,6 +38,25 @@ class DashboardTest(unittest.TestCase):
                 response.read()
             spawn.assert_not_called()
 
+    def test_stop_refuses_jobs_tasks_and_pairing_and_blocks_new_requests(self):
+        app = self.server.app
+        self.assertEqual(self.request("/action", {"action": "stop"}).status, 400)
+        app.job = {"busy": True}
+        self.assertFalse(app.begin_stop())
+        app.job["busy"] = False
+        task = {"busy": True}
+        app.tasks["work", "mark-midas-12"] = {"install-t3": task}
+        self.assertFalse(app.begin_stop())
+        task["busy"] = False
+        app.pairing = 1
+        self.assertFalse(app.begin_stop())
+        app.pairing = 0
+        self.assertTrue(app.begin_stop())
+        data = {"profile": "work", "id": "mark-midas-12"}
+        self.assertEqual(app.submit(dict(data, action="diagnose"), app.token), 409)
+        self.assertEqual(app.pair(dict(data, action="pair"), app.token)[0], 409)
+        self.assertEqual(self.request("/action", {"action": "stop"}).status, 409)
+
     def test_live_status_reconnect(self):
         response = self.request("/events")
         self.assertEqual(response.getheader("Content-Type"), "text/event-stream")
