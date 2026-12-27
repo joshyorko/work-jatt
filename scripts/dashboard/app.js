@@ -329,8 +329,15 @@ el("delete").onsubmit = e => {
   send({action:"delete", ...selected, confirm:el("typed").value});
 };
 const stream = new EventSource("/events");
+let instance;
 stream.onmessage = event => {
   state = JSON.parse(event.data);
+  if (instance && state.instance !== instance) {
+    stream.close();
+    location.reload();
+    return;
+  }
+  instance = state.instance;
   reconnecting = false;
   draw();
 };

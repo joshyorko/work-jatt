@@ -31,7 +31,12 @@ class LauncherTests(unittest.TestCase):
 
     def test_buttons_and_safe_teardown(self):
         buttons = json.loads((ROOT / "t3.json").read_text())["scripts"]
-        self.assertEqual(len(buttons), 1)
+        self.assertEqual([b["name"] for b in buttons],
+                         ["JATT", "Restart JATT", "Update & Restart JATT", "Stop JATT"])
+        for button, action in zip(buttons[1:], ("restart", "update", "stop")):
+            self.assertEqual(button["command"], "python3 -B scripts/jatt_dashboard.py " + action)
+            self.assertEqual(bool(button.get("autoOpenPreview")), action != "stop")
+            self.assertFalse({"runOnWorktreeCreate", "runOnSettle", "stopOnSettle"} & button.keys())
         self.assertEqual(buttons[0]["name"], "JATT")
         self.assertEqual(buttons[0]["command"], "python3 -B scripts/jatt_dashboard.py")
         self.assertEqual(buttons[0]["previewUrl"], "http://127.0.0.1:18763/")

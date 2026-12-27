@@ -7,6 +7,25 @@
       "icon": "play",
       "previewUrl": "http://127.0.0.1:18763/",
       "autoOpenPreview": true
+    },
+    {
+      "name": "Restart JATT",
+      "command": "python3 -B scripts/jatt_dashboard.py restart",
+      "icon": "play",
+      "previewUrl": "http://127.0.0.1:18763/",
+      "autoOpenPreview": true
+    },
+    {
+      "name": "Update & Restart JATT",
+      "command": "python3 -B scripts/jatt_dashboard.py update",
+      "icon": "build",
+      "previewUrl": "http://127.0.0.1:18763/",
+      "autoOpenPreview": true
+    },
+    {
+      "name": "Stop JATT",
+      "command": "python3 -B scripts/jatt_dashboard.py stop",
+      "icon": "configure"
     }
   ]
 }
