@@ -694,7 +694,7 @@ def build_vm_manifest(plan: BakePlan, user_data: str, use_secret: bool) -> dict[
                         },
                         "devices": {
                             "disks": disks,
-                            "interfaces": [{"name": "default"}],
+                            "interfaces": [{"name": "default", "bridge": {}}],
                         },
                     },
                     "networks": [network_spec],

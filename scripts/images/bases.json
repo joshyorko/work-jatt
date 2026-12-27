@@ -1,0 +1,14 @@
+{
+  "rocky": {
+    "name": "image-jprrn",
+    "uid": "638454d0-f437-471c-b7fd-41b692aa4600",
+    "sha512": "0361a9d101a1361bd844d1135618ee9f65406b831c6f5fd9dca632de3db4d4451f02b69eb8d5ec4566fd8aec30df1af317ad795d2750ef4551fc0f0406c07cb0",
+    "url": "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base-10.2-20260525.0.x86_64.qcow2"
+  },
+  "ubuntu": {
+    "name": "image-zfxd8",
+    "uid": "302d342a-85e5-430e-a7ca-d4503ae46a0b",
+    "sha512": "9c9efe890636f67bdeffaff4e2d76589ccf74f65fb5ef3dbad551013eb39e5d765aeaefd878452573b04e127eaeaed3478579b313a7cc3ccfec5c24eeccadeeb",
+    "url": "https://cloud-images.ubuntu.com/stonking/current/stonking-server-cloudimg-amd64.img"
+  }
+}

@@ -1,0 +1,10 @@
+#cloud-config
+ssh_pwauth: false
+disable_root: true
+users:
+  - name: devsy
+    lock_passwd: true
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - "{{HARVESTER_SSH_PUBLIC_KEY}}"

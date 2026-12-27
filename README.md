@@ -2,19 +2,40 @@
 
 ## Launch with Devsy on Harvester
 
-The two original T3 launch buttons use the configured Docker VM image and
-cloud-init. Their Rocky 10 Podman variants select a fresh VM per launch.
+In T3 Desktop on Dakota, choose **JATT** from the scripts menu. This opens
+a local panel. Opening it or creating a worktree never provisions a machine.
+If the preview opens before the server is ready, reload it after the terminal
+prints the loopback address. Running JATT again reuses the existing server.
+
+1. On first use, click **Prebuild both**. The builder makes two reusable
+   VM images sequentially and selects them together. Rebuild only when
+   you want new images. Previous exports remain available for rollback.
+2. Choose **Work** or **Personal** at the top. Machines and tasks follow
+   the selected context. Choose Ubuntu with Docker or Rocky 10.2 with
+   Podman and click **Launch**. The editor checkbox is optional.
+3. On a running machine, click **Start Webtop**, then **Open Webtop**.
+   Devsy forwards the desktop to a private local port. Reconnect reuses a
+   healthy tunnel. Keep the JATT terminal running while using that connection.
+4. **Check** compares attached Devsy environment and secret names with
+   exported names in the workspace. It does not display or compare values.
+   **Install & start** runs the checkout's T3 service task inside the VM.
+   It defaults to nightly on fresh installs and keeps an existing CLI.
+
+Closing a browser tab never deletes a machine. Use **Delete** on the
+matching row and type the full workspace ID. Stale or unverified records
+cannot authorize deletion.
+
+For a terminal menu, run `python3 scripts/jatt-devsy.py launch`. Enter a
+number or name at either prompt. Press Enter to cancel before creating a VM.
 Work uses the `work` context, `jyorko/work-jatt`, VS Code and the work prebuild.
 Personal uses `default`, `joshyorko/work-jatt`, VS Code Insiders and Wolfi with KVM.
-Both delete buttons require the exact tracked workspace ID and verify the machine
-identity in the corresponding context before deleting it.
 
 Use Devsy with `--provider-option` and `--log-format` (tested on 1.35.1).
-Configure Harvester 1.4.0 or newer in each context and refresh its image
-catalog after importing the x86_64 Rocky 10.2 GenericCloud image as `rocky-10.2`.
-The launcher resolves that name to its unique catalog ID. Keep the Docker
-settings in place. Rocky supplies its own managed SSH key and user data only
-for the new machine.
+Configure Harvester 1.4.0 or newer in both contexts with a kubeconfig and
+cluster context. The launcher uses kubectl to check the selected export,
+its UID, backing checksum and storage class. It passes the image pin and
+managed SSH settings only to the new machine. A missing or replaced image
+stops the launch. See [image maintenance](scripts/images/README.md).
 
 Each launch requests `HARVESTER_STORAGE_CLASS=longhorn-1`. Harvester provider
 1.4.0 uses this option for the writable disk of an ISO boot. QCOW2 root
@@ -23,31 +44,19 @@ single node, use images configured for one replica and verify the bound
 Longhorn volume's `spec.numberOfReplicas` and `status.robustness`.
 
 ```sh
-python3 scripts/jatt-devsy.py launch work --runtime podman
+python3 scripts/jatt-devsy.py launch work --runtime docker
 python3 scripts/jatt-devsy.py launch personal --runtime podman
 ```
 
-Omit `--runtime` for Docker. Use `--branch NAME --headless` for a test checkout
+With an explicit profile, omit `--runtime` for Docker. Use `--branch NAME --headless` for a test checkout
 without opening an editor. Start the [desktop](.devcontainer/webtop/README.md)
 from the primary workspace. Forward `webtop:3000` privately. Access to the
 rootful runtime socket grants control of the VM, so use trusted checkouts.
 
-With Devsy SSH tunnel mode enabled, keep the launch terminal open while
+For CLI launches with Devsy SSH tunnel mode enabled, keep the launch terminal open while
 working. When finished, press Ctrl+C once there to close that tunnel and
-let the launcher record the verified identity. Then use the corresponding
-delete button. An incomplete launch without a verified identity cannot be
-deleted through the button.
-
-### Why Rocky uses a separate bootstrap
-
-On a fresh Rocky 10.2 VM, Harvester 1.4.0's `rocky-10-podman-compose-v1`
-installed Podman and Compose successfully. Its unprivileged `cloud-init status
---wait` probe exited 1 with permission denied on `/run/cloud-init/cloud.cfg`.
-The same command with sudo returned 0 and the socket answered `_ping`.
-The image also needed VKMS loaded for a software desktop.
-[The JATT bootstrap](scripts/rocky-10-webtop.yaml) keeps cloud-init data
-private, loads VKMS, checks the Compose binary against the provider's pinned
-checksum and publishes the wrapper after the rootful API responds.
+let the launcher record the verified identity. Use the dashboard or run
+`python3 scripts/jatt-devsy.py delete work` or `python3 scripts/jatt-devsy.py delete personal`.
 
 ## Start the T3 service
 
