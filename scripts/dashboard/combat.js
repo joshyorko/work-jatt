@@ -1,5 +1,5 @@
 // Distances in metres, time in seconds. Advance at 60 Hz independent of drawing.
-function createMatch(hero, rival, weapon=0) {
+function createMatch(hero, rival, weapon=0, pilot=null) {
   const attacks={
     jab:   {wind:.105, recover:.16, reach:1.25, damage:6, push:.9},
     cross: {wind:.12, recover:.19, reach:1.38, damage:8, push:1.4},
@@ -12,6 +12,7 @@ function createMatch(hero, rival, weapon=0) {
   const fighter=(name,side)=>({
     name,side,face:side,x:-side*2.13,y:0,vx:0,vy:0,hp:100,energy:80,guard:false,
     stun:0,move:null,chain:0,combo:0,hitAt:-1,flash:0,step:0,buffer:null,
+    engine:pilot?.(name),lifting:0,flight:null,
     heavy:["hulkbuster","igor"].includes(name),weapon:side===1?weapon:1
   });
   const m={round:1,wins:[0,0],time:0,phase:"ready",tally:0,paused:false,shots:[],effects:[]};
@@ -112,6 +113,10 @@ function createMatch(hero, rival, weapon=0) {
     reaction=.17+.19*rand();
     decision={};
     if (cpu.stun>0||cpu.move) return;
+    if(player.flight && player.y>.56 && cpu.y===0) {
+      command(cpu,"jump");
+      return;
+    }
     if((shot||player.move?.key==="beam"||gap<1.55&&player.move)&&roll<.49) {
       decision.guard=true;reaction=.36;
     } else if(cpu.energy>=75&&gap>2.3&&roll<.28) {
@@ -127,6 +132,33 @@ function createMatch(hero, rival, weapon=0) {
       if(gap>2.6&&roll>.83) command(cpu,"jump");
     }
   }
+  function flight(f,dir,block,dt) {
+    if (!f.engine)return false;
+    const human=f===m.actors[0],rival=m.actors[0];
+    const rise=human?held.has("jump"):rival.flight && rival.y-f.y>.33;
+    const descend=human?block:f.y-rival.y>.28;
+    f.lifting=rise?f.lifting+dt:0;
+    if(f.stun) {f.flight=null;return false;}
+    if(!f.flight && (!f.y || f.lifting<.18))return false;
+    const {keys,sync,advance}=f.engine;
+    // The arena compresses eight metres of Ascent travel into one.
+    const scale=8;
+    sync(f.x*scale,f.y*scale,f.vx*scale,f.vy*scale);
+    keys.clear();
+    if(dir&&!f.move) keys.add(dir<0?"KeyA":"KeyD");
+    if(rise && !descend)keys.add("Space");
+    if(descend)keys.add("ControlLeft");
+    if(human && held.has("brake"))keys.add("KeyX");
+    if(human && held.has("boost") && dir)keys.add("ShiftLeft");
+    const now=advance(dt);
+    f.x=clamp(now.x/scale,-4,4);
+    f.y=clamp(now.height/scale,0,2.35);
+    f.vx=Math.abs(f.x)<4?now.lateral/scale:0;
+    f.vy=f.y<2.35?now.vertical/scale:0;
+    f.flight=f.y?now:null;
+    if(!f.flight)effect("land",f.x,0,f.side);
+    return true;
+  }
   function motion(f,dir,block,dt) {
     f.stun=Math.max(0,f.stun-dt); f.flash=Math.max(0,f.flash-dt);
     f.guard=!!block&&!f.move&&!f.stun&&!f.y;
@@ -135,6 +167,8 @@ function createMatch(hero, rival, weapon=0) {
       command(f,f.buffer.key);
       f.buffer=null;
     }
+    f.energy=Math.min(100,f.energy+dt*(f.guard?4:8));
+    if(flight(f,dir,block,dt))return;
     const speed=(f.heavy?2.55:3.22)*(f.guard?.22:1);
     if(!f.move&&!f.stun) {
       f.vx+=(dir*speed-f.vx)*(f.y?.08:.34);
@@ -147,7 +181,6 @@ function createMatch(hero, rival, weapon=0) {
       if(f.vy< -3) effect("land",f.x,0,f.side);
       f.y=f.vy=0;
     }
-    f.energy=Math.min(100,f.energy+dt*(f.guard?4:8));
   }
   function tick(dt) {
     m.time+=dt;
@@ -203,10 +236,10 @@ function createMatch(hero, rival, weapon=0) {
 
 // Keep input handling local to the modal. No global game shortcuts while the
 // operator is typing a workspace name or interacting with the real dashboard.
-function matchControls(dialog,canvas,refresh) {
+function matchControls(dialog,canvas,refresh,pilot) {
   const el=id=>document.getElementById(id);
   const keys={KeyA:"left",ArrowLeft:"left",KeyD:"right",ArrowRight:"right",KeyW:"jump",ArrowUp:"jump",
-    KeyS:"block",ArrowDown:"block",KeyJ:"jab",KeyK:"kick",KeyL:"pulse",KeyI:"beam"};
+    Space:"jump",KeyX:"brake",ShiftLeft:"boost",ShiftRight:"boost",KeyS:"block",ArrowDown:"block",KeyJ:"jab",KeyK:"kick",KeyL:"pulse",KeyI:"beam"};
   const buttons=[...el("commands").querySelectorAll("button")];
   const pause=el("pause-match");
   let game,create,previous;
@@ -253,7 +286,6 @@ function matchControls(dialog,canvas,refresh) {
       e.preventDefault();pause.click();
     }
   }
-  dialog.onkeyup=e=>key(e,false);
   function stop() {
     game=null;
     window.removeEventListener("blur",blur);
@@ -265,7 +297,7 @@ function matchControls(dialog,canvas,refresh) {
       el("battle").hidden=false;
       el("player-name").textContent=left[1];
       el("rival-name").textContent=right[1];
-      create=()=>createMatch(left[0],right[0],Math.max(0,preset-1));
+      create=()=>createMatch(left[0],right[0],Math.max(0,preset-1),pilot);
       window.addEventListener("blur",blur);
       restart();
     },

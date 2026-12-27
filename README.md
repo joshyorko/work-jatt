@@ -36,13 +36,33 @@ The sun or moon opens the armory with Mark 85, even with no machines running.
 Drag to rotate, use left and right to switch suits, or up and down to turn.
 **Deploy** cycles Pulse, Prism, Nova and unarmed.
 
+Choose **Fly** to take the selected suit over the waterfront. Hold **Space**
+or **Lift** to take off and release to hover. Aim for the blue rings. Each
+gate scores once. Use the on-screen controls or these keys.
+
+| Flight | Keys |
+| --- | --- |
+| Forward / back | W / S |
+| Bank left / right | A / D |
+| Climb / descend | Space / Q |
+| Steer and pitch | Arrows or drag the view |
+| Face the course again | R or double-click the view |
+| Boost / brake | Shift / X |
+| Coast on momentum | Hold L |
+
+Release forward thrust and hold **Q** for a flared landing. **Armory**
+returns to suit selection. The flight course and the machine flyouts use
+Ascent's local movement and reactor simulation.
+
 Choose **Fight**, pick a rival with the arrows, then **Start fight**. Win
 two rounds against the computer. Use the on-screen buttons or these keys.
 
 | Action | Keys |
 | --- | --- |
 | Move | A / D or left / right |
-| Jump / guard | W / S or up / down |
+| Jump / sustained flight | Tap / hold W or up |
+| Guard on deck / descend in flight | S or down |
+| Air boost / brake | Shift / X |
 | Punch / kick | J / K |
 | Fire / chest beam | L / I |
 | Pause / resume | P |
@@ -62,6 +82,10 @@ the local models and modules against the hashes in `scripts/jatt_dashboard.py`
 before serving them on loopback. Keep the models and private modules outside
 this repository. No VM, Devsy command or remote asset download is needed for
 the armory. The regular dashboard also works without Ascent.
+If Chrome reports **3D off**, save open work, check that graphics acceleration
+is enabled and restart Chrome. Check WebGL 2 in `chrome://gpu`. If only the
+Ascent files are unavailable, use **Update & Restart JATT** once idle and check
+the local checkout against the pinned hashes.
 
 ### Launch a workspace
 

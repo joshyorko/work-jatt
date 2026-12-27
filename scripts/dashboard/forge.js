@@ -117,8 +117,8 @@ function reactor(name,profile,mark42,metal,glow) {
   channel(.32,.4,-.010,c,true);
   channel(0,.30,-.012,[1,1,1],true);
   group.add(housing.mesh(metal),energy.mesh(glow));
-  group.position.set(0,heavy?1.427:cannon?1.451:mark42?1.491:1.456,
-    heavy?-.302:cannon?-.218:mark42?-.177:-.148);
+  group.position.set(0,name==="igor"?1.488:heavy?1.427:cannon?1.451:mark42?1.491:1.456,
+    name==="igor"?-.28:heavy?-.237:cannon?-.177:mark42?-.177:-.148);
   group.rotation.x=heavy||cannon?.06:mark42?.258:.39;
   return group;
 }
@@ -136,14 +136,15 @@ export function detailKit(name,profile,mark42,metal) {
   function update(head,spine,{power:level,surge,t,deploy,apart}) {
     if (mask) {
       head.decompose(mask.position,mask.quaternion,mask.scale);
-      mask.position.y+=(1-smoothstep(deploy,.3,1))*.75;
+      mask.visible=deploy>.22 && apart<.45;
+      mask.position.y+=(1-smoothstep(deploy,.22,1))*.016;
     }
     spine.decompose(carrier.position,carrier.quaternion,carrier.scale);
     const load=level*(1+.08*Math.sin(t*.005)+surge*1.8);
     glow.visible=apart<.66;
     glow.color.setScalar(.22+load*.95);
     const shell=name==="hulkbuster"||name==="igor"||name==="heartbreaker";
-    core.position.z=shell?lerp(mark42?-.177:-.148,name==="heartbreaker"?-.218:-.302,smoothstep(deploy,0,.62)):core.position.z;
+    if(shell)core.position.z=lerp(mark42?-.177:-.148,name==="heartbreaker"?-.177:mark42?-.28:-.237,smoothstep(deploy,0,.62));
     carrier.updateMatrixWorld(true);
     const center=new T.Vector3(0,0,-.012).applyMatrix4(core.matrixWorld);
     direction.set(0,0,-1).transformDirection(core.matrixWorld);

@@ -444,11 +444,16 @@ function landscape(canvas) {
   function sortie(s,resident) {
     const {name}=resident.armor, [hx,hy]=home(resident), light=WARDENS[name].light.map(v=>v*255);
     const hero=Math.min(height*(["hulkbuster","igor"].includes(name) ? .65 : .79),width*.34), v=hero/100, x=width*(width<640 ? .54 : .59), y=height*.5;
-    const go=ramp(s,.45,1.7), back=ramp(s,6.3,7.7), away=go*(1-back);
-    const lean=.85*(bump(s,1.05,.55)-bump(s,6.95,.6));
-    const pose={x:hx+(x-hx)*away, y:hy+(y-hy)*away-height*.2*Math.sin(away*Math.PI), size:crew+(hero-crew)*away,
-      track:"sortie", deploy:name==="hulkbuster"||name==="igor"?ramp(s,1,2.1):1, air:s>.4 && s<7.7, t:s*1000, thrust:ramp(s,.2,.5)*(1-ramp(s,7.65,7.8)), angle:lean, yaw:.35+lean*.9,
-      stance:s<.45 ? blend("stand","brace",ramp(s,0,.3)) : s>7.6 ? blend("strike","stand",ramp(s,7.95,8.5)) : blend("hover","fly",clamp(Math.abs(lean)*1.4))};
+    const back=s>=6.1;
+    const pass=armors.sample?.(back?"return":"sortie",name,back?s-6.1:s-.38);
+    const travel=pass?.now, progress=pass?.progress??(back?ramp(s,6.3,7.7):ramp(s,.45,1.7));
+    const away=back?1-progress:progress, air=travel?.air??(s>.4 && s<7.7);
+    const speed=travel?clamp(travel.forward/51):0;
+    const lift=clamp((travel?.height||0)/6)*(1-away);
+    const pose={x:hx+(x-hx)*away, y:hy+(y-hy)*away-height*.21*lift, size:crew+(hero-crew)*away,
+      track:"sortie", travel,air,t:s*1000,thrust:air?.38+speed*.75:0,angle:0,
+      yaw:.35+((back?-1:1)*Math.sign(x-hx)*1.39-.35)*speed,
+      stance:air?blend("hover","fly",speed):back?blend("strike","stand",ramp(s,8,8.5)):blend("stand","brace",ramp(s,0,.3))};
     const late=[], q=(s-2.2)/3.9;
     if (q>0 && q<1) {
       const change=moves[WARDENS[name].move](q,x,y,v,light,fn=>late.push(fn),fn=>fn());
@@ -466,7 +471,7 @@ function landscape(canvas) {
       beam(anchors.core.x,anchors.core.y,x-46*v,y-12*v,5*v,k,light);
     }
     for (const paint of late) paint();
-    for (const when of [.45,7.72]) for (const lag of [0,.12]) ring(hx,ground(),crew*1.1,(s-when-lag)*1.5,.16,light);
+    for (const when of [.38,8.13]) for (const lag of [0,.12]) ring(hx,ground(),crew*1.1,(s-when-lag)*1.5,.16,light);
     label(resident.armor,s,x+hero*.6);
   }
   // The spire: two leaning glass blades holding a ring-shaped hangar.
@@ -576,17 +581,26 @@ function landscape(canvas) {
   function flyby(t) {
     const p=((t-liftoff)%7200)/3600;
     if (p>=1) return;
-    const {name}=wardenFor(launchId), tower=spire(), from=tower.x/width, rise=q=>height*(.34-.3*Math.sin(q*Math.PI*.6)), size=height*(.08+.34*ease(p*1.6)), x=width*(from+.6*p), y=rise(p);
-    ctx.save();
-    ctx.globalAlpha=ease(p*8)*ease((1-p)*6);
-    ctx.lineCap="round";
-    for (let i=0;i<14;i++) {
-      const q=p-i*.013;
-      if (q<=0) break;
-      oval(rgb([190,234,255],.2*(1-i/14)),width*(from+.6*q)-size*.3,rise(q)+size*.2,size*(.05+i*.006));
+    const {name}=wardenFor(launchId), tower=spire();
+    const pass=armors.sample?.("launch",name,p*3.6);
+    // Tie the arc, acceleration and exhaust trail to the same flight pass.
+    const project=sample=>({
+      x:tower.x+width*(.75*sample.distance/153+.0008*sample.x),
+      y:tower.base-tower.h*.63-height*(sample.height*.01+.09*sample.distance/153)
+    });
+    const travel=pass?.now;
+    const {x,y}=travel?project(travel):{x:tower.x+p*width*.6,y:height*(.34-.28*p)};
+    const fast=travel?clamp(travel.forward/56):p;
+    const size=height*(.11+.33*ease(p*1.6));
+    if (pass) {
+      for(const [i,at] of pass.history.entries()) {
+        const point=project(at),alpha=i/pass.history.length;
+        oval(rgb([151,229,255],.08*alpha),point.x,point.y+size*.07,size*.023+2*(1-alpha));
+      }
     }
-    ctx.restore();
-    armors.warden(name,{track:"launch",x,y,size,t,thrust:1.2,stance:STANCES.fly,angle:.75+.5*p,yaw:1,opacity:ease(p*8)*ease((1-p)*6)});
+    armors.warden(name,{track:"launch",x,y,size,t,travel,air:true,
+      thrust:.43+fast*.75,stance:blend("hover","fly",fast),
+      yaw:1.38,opacity:ease(p*8)*ease((1-p)*6)});
   }
   function pad(x,tint,on) {
     const y=ground(), w=crew*.36;

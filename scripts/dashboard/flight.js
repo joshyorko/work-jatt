@@ -12,6 +12,53 @@ const position = bone => bone.getWorldPosition(new T.Vector3());
 const rotation = bone => bone.getWorldQuaternion(new T.Quaternion());
 const down = new T.Vector3(0,-1,0);
 
+// Expand the supplied textured panels in the neutral skeleton, retaining their
+// original seams, UVs and bone weights. This is computed once per Ascent mesh.
+function heavyGeometry(mesh) {
+  const geometry=mesh.geometry;
+  const {position,skinIndex,skinWeight}=geometry.attributes;
+  const expanded=position.clone();
+  const skin=new T.Matrix4(), boneMatrix=new T.Matrix4();
+  const p=new T.Vector3(), off=new T.Vector3(), local=new T.Vector3();
+  const transforms=mesh.skeleton.bones.map((bone,i)=>
+    new T.Matrix4().multiplyMatrices(bone.matrixWorld,mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix));
+  const parts=mesh.skeleton.bones.map(bone=>{
+    const side=bone.name.includes("_R_")?1:bone.name.includes("_L_")?-1:0;
+    if (/Head|Neck|Facial/i.test(bone.name)) return null;
+    if (/Hand|Finger/i.test(bone.name)) return [side,.21,.049,1.73,1.71,.077];
+    if (/Forearm|Elbow/i.test(bone.name)) return [side,.21,.049,1.72,1.72,.077];
+    if (/UpperArm|Clavicle/i.test(bone.name)) return [side,.21,.049,1.42,1.49,.072];
+    if (/Thigh|Calf|Foot|Toe|Knee/i.test(bone.name)) return [side,.10,0,1.40,1.36,.039];
+    return [0,0,0,1.35,1.49,0];
+  });
+  for(let i=0;i<position.count;i++) {
+    skin.elements.fill(0);
+    for(let j=0;j<4;j++){
+      const weight=skinWeight.getComponent(i,j);
+      if(!weight)continue;
+      const source=transforms[skinIndex.getComponent(i,j)].elements;
+      for(let k=0;k<16;k++)skin.elements[k]+=source[k]*weight;
+    }
+    local.fromBufferAttribute(position,i);
+    p.copy(local).applyMatrix4(skin);
+    off.set(0,0,0);
+    for(let j=0;j<4;j++){
+      const part=parts[skinIndex.getComponent(i,j)], weight=skinWeight.getComponent(i,j);
+      if(!part||!weight)continue;
+      const [side,x,z,wide,deep,shift]=part;
+      off.x+=weight*((p.x-side*x)*(wide-1)+side*shift);
+      off.z+=weight*(p.z-z)*(deep-1);
+    }
+    p.add(off).applyMatrix4(boneMatrix.copy(skin).invert());
+    expanded.setXYZ(i,p.x,p.y,p.z);
+  }
+  const result=new T.BufferGeometry();
+  for(const [key,attribute] of Object.entries(geometry.attributes))
+    result.setAttribute(key,key==="position"?expanded:attribute);
+  result.setIndex(geometry.index);
+  return result;
+}
+
 export async function loadFlight(renderer,assemble,file) {
   const {scene:model} = await new GLTFLoader().loadAsync("/ascent/"+file+".glb");
   const frame=new T.Group(), pivot=new T.Group(), root=new T.Group();
@@ -72,16 +119,41 @@ export async function loadFlight(renderer,assemble,file) {
   // Capture each fitting in the neutral pose. The two stock skins stay untouched.
   for (const apply of actions) apply();
   root.updateMatrixWorld(true);
+  const skins=[];
+  model.traverse(mesh=>{
+    if(mesh.isSkinnedMesh)skins.push({mesh,standard:mesh.geometry,heavy:heavyGeometry(mesh)});
+  });
   const fittings=new Map();
-  const alloy=assemble(new T.MeshPhysicalMaterial({metalness:.74,roughness:.285,clearcoat:.7,
-    clearcoatRoughness:.17,vertexColors:true,side:T.DoubleSide}));
+  const alloy=new T.MeshPhysicalMaterial({metalness:.76,roughness:.34,clearcoat:.56,
+    clearcoatRoughness:.19,vertexColors:true,side:T.DoubleSide});
+  // Sample fine brushed wear in local space so it stays attached under rotation.
+  alloy.onBeforeCompile=shader=>{
+    shader.vertexShader="varying vec3 panel;\n"+shader.vertexShader.replace(
+      "#include <begin_vertex>","#include <begin_vertex>\npanel=position;");
+    shader.fragmentShader="varying vec3 panel;\n"+shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+      vec3 grid=floor(panel*vec3(420.,2400.,800.));
+      float brush=fract(dot(fract(grid*.1031),fract(grid.zyx*.0973)+23.17));
+      float micro=1.-smoothstep(.003,.009,length(fwidth(panel)));
+      roughnessFactor+=micro*(brush-.3)*.17;
+      diffuseColor.rgb*=.91+.09*brush*micro;
+      `);
+  };
   alloy.envMap=model.getObjectByProperty("isSkinnedMesh",true).material.envMap;
   const histories=new Map();
   const neutral=Object.fromEntries(Object.entries(bones).map(([key,b])=>[key,b.matrixWorld.clone()]));
+  const shoes=["lfoot","rfoot"].map(key=>{
+    const center=new T.Vector3().setFromMatrixPosition(neutral[key]);
+    center.y=.009;
+    center.z-=.032;
+    return {bone:bones[key],center,inverse:neutral[key].clone().invert()};
+  });
   const masks=new Map();
   const headInverse=neutral.head.clone().invert(), spineInverse=neutral.spine3.clone().invert();
   function pose(name,profile,options) {
     bones.head.matrixWorldAutoUpdate=true;
+    const bound=name==="hulkbuster"||name==="igor";
+    for (const skin of skins) skin.mesh.geometry=bound?skin.heavy:skin.standard;
     const {track,t,stance,yaw,pitch,angle,air,travel,power,surge,deploy,aim,combat}=options;
     if (!masks.has(name)) {
       const equipment=detailKit(name,profile,file==="Mark42",alloy);
@@ -90,8 +162,7 @@ export async function loadFlight(renderer,assemble,file) {
     }
     for(const [id,details] of masks) details.kit.visible=id===name;
     if (!name.startsWith("mk") && !fittings.has(name)) {
-      for (const [key,b] of Object.entries(bones)) b.matrixWorld.copy(neutral[key]);
-      const fit=hardware(bones,alloy,profile,name);
+      const fit=hardware(bones,neutral,alloy,profile,name);
       fittings.set(name,fit);
       // The fittings are positioned in world space after the IK pass.
       root.parent.add(fit.kit);
@@ -105,11 +176,12 @@ export async function loadFlight(renderer,assemble,file) {
     }
     const dt=Math.min(.065,Math.max(.001,time-history.time));
     if (history.air && !air) history.landed=time;
-    const vel=new T.Vector3(0,travel.vertical,-travel.forward);
+    const vel=new T.Vector3(travel.lateral||0,travel.vertical,-travel.forward);
     const accel=vel.clone().sub(history.velocity).divideScalar(dt);
     const state={time,vel,accel,air,lab:true,labSkin:true,floor:0,landedAt:history.landed,
-      landingLoad:.25,bank:angle*.26,headYaw:yaw*.4,headPitch:pitch,yaw:0,
-      pos:new T.Vector3(0,air?travel.height:0,0)};
+      landingLoad:travel.landing??.25,bank:travel.bank??angle*.26,
+      headYaw:travel.look??yaw*.4,headPitch:travel.pitch??pitch,yaw:0,
+      pos:new T.Vector3(travel.x||0,air?travel.height:0,-(travel.distance||0))};
     history.time=time; history.velocity.copy(vel); history.air=air;
     for (const [id,sign,k] of [["R",1,0],["L",-1,2]]) {
       driver["UpperArm"+id].rotation.set(-.105-.22*(air?1:0),sign*.13,sign*stance[k]);
@@ -128,8 +200,28 @@ export async function loadFlight(renderer,assemble,file) {
     // Solve in the lab coordinate system before framing the figure in the header.
     root.rotation.set(0,0,0);
     frame.position.y=-bounds.min.y*scale-1.04;
-    const bound=name==="hulkbuster"||name==="igor";
     history.perform(state,dt,pivot,[driver],aim);
+    if(options.inspection && !air) {
+      // Expose the palm-side mechanism, keeping both wrists on their hinges.
+      const open=options.inspection;
+      driver.ForearmR.rotation.x+=.97*open;
+      driver.ForearmL.rotation.x+=.57*open;
+      driver.UpperArmR.rotation.z+=.13*open;
+      driver.UpperArmL.rotation.z-=.14*open;
+      driver.Torso.rotation.y-=.17*open;
+    }
+    if(travel.speed!==undefined && air) {
+      const dive=T.MathUtils.smoothstep(travel.forward,6,50)*(1-.8*travel.brake);
+      pivot.rotation.x+=(-.42+Math.atan2(vel.y,Math.max(1,travel.forward)))*dive;
+      driver.Head.rotation.x+=.46*dive;
+      for (const [i,id] of ["L","R"].entries()) {
+        const arm=driver["UpperArm"+id].rotation;
+        arm.x-=.42*dive;
+        arm.z+=(i?1:-1)*(.64*travel.brake+.22*Math.abs(travel.bank));
+        driver["Forearm"+id].rotation.x+=.25*travel.brake;
+        driver["Foot"+id].rotation.x+=.64*travel.brake;
+      }
+    }
     if (bound) {
       // Foot targets are persistent Ascent solver state. Offset only the current sample.
       state.performance.pads=state.performance.pads.map((p,i)=>p.clone().add(
@@ -138,7 +230,6 @@ export async function loadFlight(renderer,assemble,file) {
       driver.UpperArmR.rotation.z+=.145;
       driver.UpperArmL.rotation.z-=.145;
     }
-    for (const apply of actions) apply();
     if(combat) {
       const {kick,stride,block,hit,upper,ko}=combat;
       const side=yaw>0?"L":"R";
@@ -155,13 +246,15 @@ export async function loadFlight(renderer,assemble,file) {
       driver.Torso.rotation.y+=kick*.5+aim*(combat.cross?.37:-.37);
       driver.Head.rotation.x-=kick*.22;
     }
+    for (const apply of actions) apply();
     root.updateMatrixWorld(true);
     fit(state.performance);
-    pivot.position.y-=state.pos.y+.96;
+    pivot.position.sub(state.pos);
+    pivot.position.y-=.96;
     root.rotation.set(pitch,Math.PI+yaw,0);
     for (const [mat,intensity] of lights) mat.emissiveIntensity=intensity*power*(1+surge*2);
     root.updateMatrixWorld(true);
-    fittings.get(name)?.update(deploy);
+    fittings.get(name)?.update(options);
     // Reshape the full weighted helmet around its centre, preserving the original
     // faceplate and its head tracking. In pilot space X is the ear-to-ear axis.
     const helmet=bones.head.matrixWorld.clone().multiply(headInverse);
@@ -178,8 +271,26 @@ export async function loadFlight(renderer,assemble,file) {
     const core=masks.get(name).update(
       helmet,
       bones.spine3.matrixWorld.clone().multiply(spineInverse),options);
-    const feet=limbs.map(({leg})=>leg[2].localToWorld(new T.Vector3()).add(new T.Vector3(0,-.085,0)));
-    const hands=limbs.map(({arm})=>position(arm[2]));
+    // Project both the boot outlet and its thrust axis. A jet points aft in
+    // cruise and down in a hover, even in a side view or during a bank.
+    const feet=shoes.map(({bone,center,inverse},i)=>{
+      const transform=bone.matrixWorld.clone().multiply(inverse);
+      const sole=center.clone();
+      if(bound)sole.x+=i?.039:-.039;
+      sole.applyMatrix4(transform);
+      const direction=new T.Vector3(0,-1,0).transformDirection(transform);
+      return {sole,tip:sole.clone().addScaledVector(direction,.55)};
+    });
+    const hands=limbs.map(({arm},i)=>{
+      const wrist=position(arm[2]);
+      if(bound){
+        const id=i?"rhand":"lhand";
+        const offset=new T.Vector3(i?.077:-.077,0,0);
+        const transform=bones[id].matrixWorld.clone().multiply(neutral[id].clone().invert());
+        wrist.add(offset.transformDirection(transform).multiplyScalar(.077));
+      }
+      return wrist;
+    });
     const axes=limbs.map(({arm},i)=>{
       const back=position(arm[1]).sub(hands[i]).normalize();
       hands[i].addScaledVector(back,-.086);
