@@ -12,6 +12,15 @@ main = runpy.run_path(str(ROOT / "scripts/jatt-devsy.py"))["main"]
 
 
 class LauncherTests(unittest.TestCase):
+    def test_rocky_requires_supported_provider_and_unique_image(self):
+        config = {"version": "v1.3.0"}
+        with patch.dict(main.__globals__, devsy=Mock()) as scope:
+            for expected in ("1.4.0", "one imported"):
+                scope["devsy"].return_value.stdout = json.dumps({"harvester": {"config": config}})
+                with self.assertRaisesRegex(ValueError, expected):
+                    scope["rocky_options"]("work")
+                config = {"version": "v1.4.0", "options": {"HARVESTER_IMAGE_CHOICE": {"enum": []}}}
+
     def test_buttons_and_safe_teardown(self):
         buttons = json.loads((ROOT / "t3.json").read_text())["scripts"]
         self.assertEqual(len(buttons), 6)
@@ -44,6 +53,7 @@ class LauncherTests(unittest.TestCase):
             cmd = devsy.call_args.args
             self.assertEqual(cmd[:4], (context, "workspace", "up", repo))
             self.assertEqual(cmd[cmd.index("--ide") + 1], ide)
+            self.assertEqual(cmd[cmd.index("--ide-launch") + 1], "auto")
             self.assertIn("HARVESTER_STORAGE_CLASS=longhorn-1", cmd)
             self.assertIn("WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", cmd)
             self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd, context == "work")

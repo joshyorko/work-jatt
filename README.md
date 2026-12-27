@@ -32,6 +32,12 @@ without opening an editor. Start the [desktop](.devcontainer/webtop/README.md)
 from the primary workspace. Forward `webtop:3000` privately. Access to the
 rootful runtime socket grants control of the VM, so use trusted checkouts.
 
+With Devsy SSH tunnel mode enabled, keep the launch terminal open while
+working. When finished, press Ctrl+C once there to close that tunnel and
+let the launcher record the verified identity. Then use the corresponding
+delete button. An incomplete launch without a verified identity cannot be
+deleted through the button.
+
 ### Why Rocky uses a separate bootstrap
 
 On a fresh Rocky 10.2 VM, Harvester 1.4.0's `rocky-10-podman-compose-v1`
