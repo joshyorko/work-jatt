@@ -1,8 +1,9 @@
 # JATT Harvester images
 
 In **JATT → VM images**, check one or more systems and click **Prebuild**.
-The panel checks each registered recipe, its provisioning script and its
-pinned Harvester base. A missing export can be built if its base is ready.
+The panel checks each registered recipe, its provisioning script, its
+pinned Harvester base and the three container pins. Missing or invalid
+container pins block both targets before a builder is created.
 Node health and capacity are checked again when the build starts.
 
 Alternatively run the command below on Dakota
@@ -52,15 +53,37 @@ checksum-pinned Docker signing key and signed Stonking packages. Rocky uses
 signed distribution packages and the provider's pinned Compose binary. The
 package repositories move, so rebuilds record actual versions and are not
 byte-for-byte reproducible. VKMS supplies the software display.
-The builder keeps anonymous container images on the guest disk. It sends
-only the prebuild Dockerfile and cache script, never a project checkout,
-login, home directory or registry configuration. It records image IDs and
-sizes, checks the tool binaries offline, requires at least 4 GiB of free
-space and removes daemon identity before export.
+## Container cache
 
-To refresh, update the base digest in `.devcontainer/Dockerfile.prebuild`
-and the Work and Webtop digests in `scripts/images/cache.sh`, then prebuild
-the desired targets again. Rebuilding also refreshes the public CLI installers.
+Rocky Podman and Ubuntu Docker each pull the three complete public GHCR
+images pinned in [containers.json](containers.json). Both targets use the
+same snapshot of the pins and [cache.sh](cache.sh). The guest receives no
+checkout, Dockerfile, registry login or caller home directory. Each workspace
+publisher installs its own tools. Baking never builds a container image,
+installs missing tools or copies tools between profiles.
+
+| GHCR repository | Guest tag |
+| --- | --- |
+| `joshyorko/work-jatt-prebuild` | `localhost/jatt-personal:v1` |
+| `jyorko/work-jatt-prebuild` | `localhost/jatt-work:v1` |
+| `joshyorko/webtop-os` | `localhost/jatt-webtop:v1` |
+
+Each pull must succeed. The source and local tag must resolve to the same
+ID, either the pinned Linux AMD64 config digest or, for Docker's containerd
+store, the pinned index digest. Both workspaces run `gh`, `yq`, `python3`,
+`/opt/jatt/codex/bin/codex` and `/opt/jatt/claude` with `--version` as
+`vscode` with networking and pulls disabled. A failed check stops the export.
+The record includes input hashes, source references, IDs, sizes and agent
+versions. The guest must have over 4 GiB free before sealing.
+
+To refresh a pin, wait for that repository's publish workflow to succeed.
+Read the commit tag anonymously from GHCR and verify its digest against CI.
+Set `source` to the repository with `@sha256:…` and `config` to the Linux AMD64
+manifest's `config.digest`. For a multi-platform index, follow its Linux AMD64
+descriptor to get the config digest. Verify both manifests are anonymously
+readable and cross-check the index and config with the publisher's build log. Review
+the pin change before rebuilding. Rebuilding alone keeps tool versions fixed.
+
 The `v1` local tags are scoped to the fresh VM and the launch record points
 to its unique export. Earlier selections without a cache keep their original
 pull behavior. New selections require the matching checkout support.

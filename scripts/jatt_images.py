@@ -8,10 +8,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 
@@ -30,17 +30,27 @@ RECIPES = {
     "rocky": {"title": "Rocky 10.2 · Podman", "prefix": "rocky-10-2-podman"},
     "ubuntu": {"title": "Ubuntu · Docker", "prefix": "stonking-docker"},
 }
+CONTAINERS = {
+    "personal": "ghcr.io/joshyorko/work-jatt-prebuild",
+    "work": "ghcr.io/jyorko/work-jatt-prebuild",
+    "webtop": "ghcr.io/joshyorko/webtop-os",
+}
 
 
 def build_options(cluster):
     """Check the builder's actual inputs without starting a VM."""
     bases = json.loads((INPUTS / "bases.json").read_text())
+    try:
+        cache_inputs()
+        cache_error = ""
+    except (OSError, ValueError, RuntimeError):
+        cache_error = "Missing or invalid GHCR image pins or cache script"
     options = []
     for name, recipe in RECIPES.items():
-        reason = ""
+        reason = cache_error
         if name not in bases or not (INPUTS / f"{name}.sh").is_file():
             reason = "Missing recipe or base pin"
-        else:
+        elif not reason:
             try:
                 cluster.image(bases[name])
             except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError):
@@ -168,11 +178,30 @@ class Cluster:
 
 
 def cache_inputs():
-    dev = HERE.parent / ".devcontainer"
-    return {INPUTS / "cache.sh": "cache.sh", dev / "Dockerfile.prebuild": "Dockerfile.prebuild"}
+    """Snapshot the public cache inputs once for the entire batch."""
+    data = {}
+    for name in ("containers.json", "cache.sh"):
+        path = INPUTS / name
+        require(path.is_file() and not path.is_symlink(), f"Invalid cache input: {name}")
+        data[name] = path.read_bytes()
+    pins = json.loads(data["containers.json"])
+    args = []
+    for role, repo in CONTAINERS.items():
+        pin = pins.get(role) if isinstance(pins, dict) else None
+        digest = r"sha256:[0-9a-f]{64}"
+        require(isinstance(pin, dict) and re.fullmatch(re.escape(repo) + "@" + digest, str(pin.get("source")))
+                and re.fullmatch(digest, str(pin.get("config"))),
+                f"Missing or invalid {role} GHCR pin in containers.json")
+        args.extend((role, pin["source"], pin["config"]))
+    # Only fixed names and validated digest references enter the guest command.
+    script = f"""bash -s -- "$runtime" {' '.join(args)} <<'JATT_CACHE'
+{data["cache.sh"].decode()}
+JATT_CACHE
+"""
+    return script, {name: hashlib.sha256(content).hexdigest() for name, content in data.items()}
 
 
-def provision(plan, ip, key, target):
+def provision(plan, ip, key, target, cache_script):
     ssh = ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
            "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new",
            "-o", f"UserKnownHostsFile={key.parent}/hosts", "-i", str(key), f"devsy@{ip}"]
@@ -187,28 +216,21 @@ test "$(uname -m)" = x86_64
 test "$(hostname -s)" = {plan.builder_vm_name}
 cloud-init status --wait
 """
-    # Transfer only the reviewed build inputs, never a checkout or Docker config.
-    archive = key.parent / "inputs.tar"
-    with tarfile.open(archive, "w") as tar:
-        for path, member in cache_inputs().items():
-            require(path.is_file() and not path.is_symlink(), "Invalid cache input")
-            tar.add(path, arcname=member, recursive=False)
-    with archive.open("rb") as stream:
-        subprocess.run([*ssh, "sudo -n mkdir /run/jatt-build && sudo -n tar -xf - -C /run/jatt-build"],
-                       stdin=stream, check=True, timeout=30)
-    script += (INPUTS / f"{target}.sh").read_text() + "\nbash /run/jatt-build/cache.sh\n" + (INPUTS / "seal.sh").read_text()
+    script += (INPUTS / f"{target}.sh").read_text() + "\n" + cache_script + (INPUTS / "seal.sh").read_text()
     result = subprocess.run([*ssh, "sudo -n bash -s"], input=script, text=True, stdout=subprocess.PIPE,
                             timeout=1800)
     print(result.stdout[-1400:], flush=True)
     result.check_returncode()
     versions = dict(line[5:].split("=", 1) for line in result.stdout.splitlines() if line.startswith("JATT "))
-    require(versions.pop("sealed", "") == "yes" and all(versions[k] for k in
+    require(versions.pop("sealed", "") == "yes" and all(versions.get(k) for k in
             ("git", "os", "runtime", "compose", "kernel", "qemu", "host", "machine",
-             "work", "personal", "webtop", "available_bytes")), "Incomplete provisioning")
+             "work", "personal", "webtop", "available_bytes", "personal_source", "work_source", "webtop_source",
+             "personal_codex", "personal_claude", "work_codex", "work_claude")), "Incomplete provisioning")
     return versions
 
 
-def build(cluster, target, output):
+def build(cluster, target, output, cache):
+    cache_script, cache_hashes = cache
     baker = load_baker()
     pin = json.loads((INPUTS / "bases.json").read_text())[target]
     started = time.monotonic()
@@ -230,9 +252,10 @@ def build(cluster, target, output):
         cloud_init_template="", network="default/mgmt-untagged", cpu=4, memory="6Gi", disk="40Gi",
         ssh_user="devsy", ssh_port="22", ssh_flags=[], ssh_public_key="", builder_vm_name=name,
         export_timeout_seconds=1800)
-    inputs = [Path(__file__), Path(baker.__file__), *cache_inputs(), *(INPUTS / f for f in
+    inputs = [Path(__file__), Path(baker.__file__), *(INPUTS / f for f in
               ("bases.json", "instance.yaml", "seal.sh", f"{target}.sh"))]
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}
+    hashes.update(cache_hashes)
     vm_uid = pvc_uid = None
     with tempfile.TemporaryDirectory() as tmp:
         key = Path(tmp) / "key"
@@ -261,7 +284,7 @@ def build(cluster, target, output):
                     volume["spec"]["numberOfReplicas"] == 1 and volume["status"]["robustness"] == "healthy",
                     "Unexpected builder disk")
             print("Provisioning and sealing", flush=True)
-            versions = provision(plan, ip, key, target)
+            versions = provision(plan, ip, key, target, cache_script)
             require(cluster.get("vm", name)["metadata"]["uid"] == vm_uid, "Builder was replaced")
             baker.stop_vm_and_wait(plan)
             require(cluster.get("pvc", name + "-rootdisk")["metadata"]["uid"] == pvc_uid,
@@ -306,6 +329,7 @@ def main():
     if len(set(requested)) != len(requested) or not set(requested) <= RECIPES.keys():
         parser.error("Choose each registered image at most once")
     targets = [name for name in RECIPES if name in requested]
+    cache = cache_inputs()
     args.output.mkdir(parents=True, exist_ok=True)
     image_state().mkdir(mode=0o700, parents=True, exist_ok=True)
     cluster = Cluster(args.kubeconfig, args.context)
@@ -314,7 +338,7 @@ def main():
         records = {}
         for target in targets:
             print(f"JATT target={target}", flush=True)
-            records[target] = build(cluster, target, args.output)
+            records[target] = build(cluster, target, args.output, cache)
         if not args.no_activate:
             activate(records)
 

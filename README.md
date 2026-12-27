@@ -364,11 +364,12 @@ Omarchy Webtop is optional: the default starts only Work-JATT. Run
 
 ## Harvester registry image
 
-The **Publish Harvester image** workflow builds the Work-JATT runtime tools
-into `ghcr.io/joshyorko/work-jatt-prebuild`. It tags each image with its Git commit
-and records the digest in the run summary. Give the Harvester Docker host pull
-access to the package, then set `WORK_JATT_IMAGE` in
-`.devcontainer/webtop/.env` to the digest reference from that summary.
+The **Publish Harvester image** workflow publishes the Personal workspace
+to `ghcr.io/joshyorko/work-jatt-prebuild` with a Git commit tag and records
+its digest in the run summary. Work publishes independently to
+`ghcr.io/jyorko/work-jatt-prebuild`. The [VM baker](scripts/images/README.md#container-cache)
+pulls both images and Webtop anonymously by digest. Cached launches select
+the matching local tag automatically.
 
 Devsy resolves the image from the Compose service for this workspace.
 `--prebuild-repo` applies to Devsy's image build lookup and does not select
