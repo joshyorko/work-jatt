@@ -480,7 +480,7 @@ class Dashboard:
                 return 409, b""
             # Return only to the requesting browser, never via events, jobs or logs.
             result = json.loads(output([*workspace_ssh(context, name), "--command", PAIR]))
-            value = result["token"]
+            value = result.get("credential", result.get("token")) if isinstance(result, dict) else None
             if not isinstance(value, str) or not value:
                 return 502, b""
             return 200, json.dumps({"token": value}).encode()
@@ -536,6 +536,40 @@ class Dashboard:
         return f"{name} · Webtop connected"
 
 
+# Read only the named, verified inputs from Josh's local Ascent project.
+# The private model and motion files never enter the public dashboard tree.
+ASCENT = Path(os.environ.get("JATT_ASCENT_ROOT") or Path.home() / ".t3/projects/yorko-ascent")
+ASCENT_FILES = {
+    "/ascent/Mark42.glb": ("private-flight/input/Mark42.glb", "63ea9e2b97b75ca9f465632bf2258b256c90bec520d6ddd27e541aaafa8984ab"),
+    "/ascent/flight.glb": ("private-flight/input/flight.glb", "0920c6559e19c3b65b73d162456eefc39cf8f91ba4d19d66c6cd54d6f75de9ac"),
+    "/ascent/assembly.js": ("private-flight/assembly.js", "bbaf09e986cadd38e639be89958a16f2d4d55f180886cc2249db987bbb3e33ff"),
+    "/ascent/arsenal.js": ("private-flight/arsenal.js", "c15600e634b538ef66648132d326bc9bc158e8951b780e2dada78bca46653a09"),
+    "/ascent/performance.js": ("private-flight/v4/performance.js", "87824c557ba1a9ac682b0a6eb0ee179564ac96024ff8bb7c36e75ee762b97553"),
+    "/ascent/mocap.js": ("private-flight/v4/mocap.js", "3eb871e8355f6c203ac7cf12e19c17054529644bed8f14470d683f7d0b6ccc25"),
+    "/ascent/hero-light.js": ("hero-light.js", "33c57862ec6b25ea9e8beeccd22c247fb31cba96aeb8dbdb89451b29b0ed6c67"),
+    "/ascent/loaders/GLTFLoader.js": ("node_modules/three/examples/jsm/loaders/GLTFLoader.js", "67ac5551fdafa6e349bd80c8f8e5e39c136d6b2fb1ad647db9abb21dc86f9e4a"),
+    "/ascent/utils/BufferGeometryUtils.js": ("node_modules/three/examples/jsm/utils/BufferGeometryUtils.js", "fda7e946b8e0b5ab39b779206589e7a1079a22eb24efb89d7223e03fdfb1f751"),
+}
+
+
+def ascent_asset(route):
+    name, expected = ASCENT_FILES[route]
+    try:
+        data = (ASCENT / name).read_bytes()
+    except OSError:
+        return None
+    if hashlib.sha256(data).hexdigest() != expected:
+        return None
+    if name.endswith(".js"):
+        # These two verified Ascent modules expose their helpers only inside the game.
+        if route == "/ascent/assembly.js":
+            data += b"\nexport {coat};"
+        if route == "/ascent/arsenal.js":
+            data += b"\nexport {preset};"
+        return data.replace(b"from 'three'", b"from '/three.module.min.js'"), "text/javascript"
+    return data, "model/gltf-binary"
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -551,7 +585,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
         self.end_headers()
         self.wfile.write(payload)
 
@@ -564,7 +598,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps(self.server.app.snapshot()).encode())
         if self.path == "/health":
             return self.reply(200, b'{"app":"jatt-v1"}')
+        if self.path in ASCENT_FILES:
+            if self.headers.get("Sec-Fetch-Site") != "same-origin":
+                return self.reply(403)
+            asset = ascent_asset(self.path)
+            return self.reply(200, *asset) if asset else self.reply(404)
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
+                  "/arena.js": ("arena.js", "text/javascript"),
+                  "/combat.js": ("combat.js", "text/javascript"),
+                  "/bund.webp": ("bund.webp", "image/webp"),
+                  "/wardens.js": ("wardens.js", "text/javascript"),
+                  "/three.module.min.js": ("three.module.min.js", "text/javascript"),
+                  "/three.core.min.js": ("three.core.min.js", "text/javascript"),
+                  "/sparring.js": ("sparring.js", "text/javascript"),
+                  "/forge.js": ("forge.js", "text/javascript"),
+                  "/hardware.js": ("hardware.js", "text/javascript"),
+                  "/flight.js": ("flight.js", "text/javascript"),
                   "/scene.js": ("scene.js", "text/javascript"),
                   "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
         if self.path not in assets:

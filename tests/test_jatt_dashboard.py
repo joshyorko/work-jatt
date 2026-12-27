@@ -6,7 +6,8 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
+ROOT = Path(__file__).resolve().parents[1]
+with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
     import jatt_dashboard as dashboard
 
 
@@ -32,11 +33,27 @@ class DashboardTest(unittest.TestCase):
 
     def test_open_status_reload_do_not_start_jobs(self):
         with patch.object(dashboard.subprocess, "Popen") as spawn:
-            for path in ("/", "/app.js", "/scene.js", "/style.css", "/status", "/", "/status"):
+            for path in ("/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js", "/flight.js", "/forge.js", "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js", "/scene.js", "/style.css", "/status", "/", "/status"):
                 response = self.request(path)
                 self.assertEqual(response.status, 200)
                 response.read()
             spawn.assert_not_called()
+
+    def test_local_flight_assets_are_scoped_and_verified(self):
+        route = "/ascent/flight.glb"
+        with patch.object(dashboard, "ASCENT", ROOT):
+            self.assertEqual(self.request(route).status, 403)
+            self.assertEqual(self.request(route, **{"Sec-Fetch-Site": "cross-site"}).status, 403)
+            self.assertEqual(self.request(route, **{"Sec-Fetch-Site": "same-origin"}).status, 404)
+            self.assertEqual(self.request("/ascent/../README.md", **{"Sec-Fetch-Site": "same-origin"}).status, 404)
+            with patch.dict(dashboard.ASCENT_FILES, {route: ("README.md", "0" * 64)}):
+                self.assertIsNone(dashboard.ascent_asset(route))
+            payload = (ROOT / "README.md").read_bytes()
+            with patch.dict(dashboard.ASCENT_FILES, {route: ("README.md", dashboard.hashlib.sha256(payload).hexdigest())}):
+                response = self.request(route, **{"Sec-Fetch-Site": "same-origin"})
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                self.assertEqual(response.read(), payload)
 
     def test_stop_refuses_jobs_tasks_and_pairing_and_blocks_new_requests(self):
         app = self.server.app
@@ -165,6 +182,19 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(app.pair(data, token)[0], 403)
             self.assertNotIn("synthetic-pairing-value", json.dumps(app.snapshot()))
             self.assertEqual(command.call_count, 1)
+
+    def test_pairing_accepts_current_t3_credential_and_rejects_invalid_responses(self):
+        app = self.server.app
+        app.tunnels["work", "mark-midas-12", "t3"] = (Mock(**{"poll.return_value": None}), 42001)
+        data = {"action": "pair", "profile": "work", "id": "mark-midas-12"}
+        with patch.dict(dashboard.launch, verified=Mock(), workspaces=Mock()), patch.object(
+                dashboard, "listening", return_value=True), patch.object(dashboard, "output") as command:
+            command.return_value = json.dumps({"credential": "synthetic-value", "scopes": [], "id": "fixture"})
+            self.assertEqual(json.load(self.request("/action", data)), {"token": "synthetic-value"})
+            self.assertNotIn("synthetic-value", json.dumps(app.snapshot()))
+            for malformed in ("{}", "null", '{"credential":""}', '{"credential":123}', "not json"):
+                command.return_value = malformed
+                self.assertEqual(self.request("/action", data).status, 502)
 
     def test_discovery_uses_verified_machine_and_fixed_services(self):
         app = self.server.app

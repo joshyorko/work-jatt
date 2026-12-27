@@ -28,6 +28,41 @@ Ctrl+C in its original JATT terminal. Run `git pull --ff-only origin main` on
 your clean Personal main checkout, then choose **JATT**. Reload an older tab
 once to pick up automatic refresh.
 
+### Yorko Tower
+
+Click the tower ring for a flyout. Tap a running machine's suit to see
+its move, then tap again during the move to open that suit in the armory.
+The sun or moon opens the armory with Mark 85, even with no machines running.
+Drag to rotate, use left and right to switch suits, or up and down to turn.
+**Deploy** cycles Pulse, Prism, Nova and unarmed.
+
+Choose **Fight**, pick a rival with the arrows, then **Start fight**. Win
+two rounds against the computer. Use the on-screen buttons or these keys.
+
+| Action | Keys |
+| --- | --- |
+| Move | A / D or left / right |
+| Jump / guard | W / S or up / down |
+| Punch / kick | J / K |
+| Fire / chest beam | L / I |
+| Pause / resume | P |
+| Return to JATT | Escape |
+
+Chain three punches for an uppercut. A shot costs 22 energy and a beam
+costs 75. Guarding recovers energy. Leaving the tab pauses the match.
+Combat is local and has no access to machine actions.
+
+The rooftop uses a locally compressed [Shanghai Bund panorama by Greg Zaal](https://polyhaven.com/a/shanghai_bund)
+under [CC0](https://polyhaven.com/license). Three.js is served locally under
+its [MIT license](scripts/dashboard/three.LICENSE).
+
+The optional 3D scenes use WebGL 2 and the private Ascent checkout at
+`~/.t3/projects/yorko-ascent` or `JATT_ASCENT_ROOT`. The dashboard verifies
+the local models and modules against the hashes in `scripts/jatt_dashboard.py`
+before serving them on loopback. Keep the models and private modules outside
+this repository. No VM, Devsy command or remote asset download is needed for
+the armory. The regular dashboard also works without Ascent.
+
 ### Launch a workspace
 
 1. Under **VM images**, check the images you want and click **Prebuild**.
