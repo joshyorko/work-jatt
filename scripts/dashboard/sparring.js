@@ -39,7 +39,7 @@ function drawMatch(ctx,armors,w,h,match,reduced) {
     const color=i?orange:blue, move=f.move?.key, k=attackWeight(f),face=f.face;
     const hit=f.stun>0, punch=["jab","cross","upper"].includes(move);
     const kick=move==="kick", pulse=move==="pulse", beam=move==="beam", air=f.y>0;
-    const stride=Math.sin(f.step)*Math.min(1,Math.abs(f.vx)*.39);
+    const stride=air?0:Math.sin(f.step)*Math.min(1,Math.abs(f.vx)*.39);
     const stance=blend("stand","brace",f.guard?1:.48);
     stance[0]=.27;stance[1]=1.28;stance[2]=.31;stance[3]=1.51;
     if(air) {
@@ -54,7 +54,8 @@ function drawMatch(ctx,armors,w,h,match,reduced) {
     const size=unit*(f.heavy?2.22:1.95);
     const x=px(f.x), y=py(f.y)-size*(.49-.35*ko);
     const pose={ctx,x,y,size:size/(WARDENS[f.name].tall||1),yaw:face*(1.1+.16*k),angle:face*(lean-ko*1.44),
-      track:"match-"+i,t:clock*1000,thrust:air?.51:0,air,weapon,aim,stance,
+      track:"match-"+i,t:clock*1000,thrust:air?.38+Math.min(.56,Math.abs(f.vy)*.17):0,air,weapon,aim,stance,
+      travel:f.flight?{...f.flight,forward:f.vx*face*3.4,lateral:0,bank:f.flight.bank*.33}:null,
       combat:{kick:kick?k:0,stride,block:f.guard,cross:move==="cross",upper:move==="upper",hit,ko},
       surge:beam?k*1.3:pulse?k*.5:0,detail:1.05};
     pose.y+=(size-pose.size)*.5;

@@ -80,8 +80,8 @@
     <div id="commands">
       <button data-act="left" aria-label="Move left">←</button>
       <button data-act="right" aria-label="Move right">→</button>
-      <button data-act="jump">Jump<kbd>W</kbd></button>
-      <button data-act="block">Block<kbd>S</kbd></button>
+      <button data-act="jump" title="Tap to jump, hold to lift and hover">Lift<kbd>W</kbd></button>
+      <button data-act="block" title="Guard on deck, descend in flight">Guard<kbd>S</kbd></button>
       <button data-act="jab">Punch<kbd>J</kbd></button>
       <button data-act="kick">Kick<kbd>K</kbd></button>
       <button data-act="pulse">Pulse<kbd>L</kbd></button>
@@ -90,6 +90,20 @@
     <button type="button" id="pause-match">Pause</button>
   </div>
   <button type="button" id="loadout" title="Cycle Ascent weapons">Deploy</button>
+  <button type="button" id="flight-mode">Fly</button>
+  <div id="flight-pane" hidden>
+    <div class="flight-readout"><strong id="telemetry"></strong><div id="reactor"></div><div id="gate-score"></div></div>
+    <div id="flight-controls" role="group" aria-label="Flight controls">
+      <button data-key="KeyA">Left<kbd>A</kbd></button>
+      <button data-key="KeyD">Right<kbd>D</kbd></button>
+      <button data-key="KeyW">Forward<kbd>W</kbd></button>
+      <button data-key="KeyS">Back<kbd>S</kbd></button>
+      <button data-key="Space">Lift<kbd>Space</kbd></button>
+      <button data-key="ControlLeft">Dive<kbd>Q</kbd></button>
+      <button data-key="ShiftLeft">Boost<kbd>Shift</kbd></button>
+      <button data-key="KeyX">Brake<kbd>X</kbd></button>
+    </div>
+  </div>
   <button type="button" id="spar">Fight</button>
   <span id="armor-hint">Drag to rotate</span>
 </dialog>

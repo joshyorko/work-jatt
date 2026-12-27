@@ -33,7 +33,7 @@ class DashboardTest(unittest.TestCase):
 
     def test_open_status_reload_do_not_start_jobs(self):
         with patch.object(dashboard.subprocess, "Popen") as spawn:
-            for path in ("/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js", "/flight.js", "/forge.js", "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js", "/scene.js", "/style.css", "/status", "/", "/status"):
+            for path in ("/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js", "/flight.js", "/pilot.js", "/forge.js", "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js", "/scene.js", "/style.css", "/status", "/", "/status"):
                 response = self.request(path)
                 self.assertEqual(response.status, 200)
                 response.read()
@@ -54,6 +54,25 @@ class DashboardTest(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.getheader("Cache-Control"), "no-store")
                 self.assertEqual(response.read(), payload)
+
+    def test_flight_code_requires_local_origin_and_matching_pin(self):
+        same_origin = {"Sec-Fetch-Site": "same-origin"}
+        content = b"import * as T from 'three'"
+        digest = dashboard.hashlib.sha256(content).hexdigest()
+        for asset in ("physics", "propulsion", "emitter", "shell"):
+            route = f"/ascent/{asset}.js"
+            with self.subTest(route=route):
+                filename, pin = dashboard.ASCENT_FILES[route]
+                self.assertRegex(pin, r"^[a-f0-9]{64}$")
+                self.assertEqual(self.request(route).status, 403)
+                self.assertEqual(self.request(route, **{"Sec-Fetch-Site": "cross-site"}).status, 403)
+                with patch.object(Path, "read_bytes", return_value=content):
+                    self.assertEqual(self.request(route, **same_origin).status, 404)
+                    with patch.dict(dashboard.ASCENT_FILES, {route: (filename, digest)}):
+                        response = self.request(route, **same_origin)
+                        self.assertEqual(response.status, 200)
+                        self.assertIn("text/javascript", response.getheader("Content-Type"))
+                        self.assertEqual(response.read(), b"import * as T from '/three.module.min.js'")
 
     def test_stop_refuses_jobs_tasks_and_pairing_and_blocks_new_requests(self):
         app = self.server.app

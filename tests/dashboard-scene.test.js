@@ -171,22 +171,28 @@ test("reduced motion shows a still scene until it is dismissed, and power follow
 
 test("armory switches suits and rivals, cycles weapons, and cleans up on close",()=>{
   const {env,elements,frames}=fixture();
-  const el=id=>elements[id]??={setAttribute(key,v){this[key]=v;}};
+  const el=id=>elements[id]??={style:{},setAttribute(key,v){this[key]=v;}};
   env.document.getElementById=el;
   const ctx=new Proxy({}, {get:()=>()=>{}});
   Object.assign(el("turntable"), {clientWidth:1024,clientHeight:720,getContext:()=>ctx});
   env.document.removeEventListener=()=>{};
   env.ResizeObserver=class {observe(){} disconnect(){}};
-  const gallery={classList:{toggle(){},remove(){}},showModal(){this.open=true;}};
+  const gallery={classList:{add(){},toggle(){},remove(){}},showModal(){this.open=true;}};
   const casts=[];
-  const armors={ready:true,halo(){},deck(){},warden(name,options) {
+  const keys=new Set();
+  let selected;
+  const armors={ready:true,halo(){},deck(){},pilot(name) {
+    selected=name;
+    return {keys,advance:()=>({air:true,forward:50,lateral:0,speed:50,height:34,energy:98,
+      heat:2,time:1,crossing:-1,drive:.6,next:1,cleared:1})};
+  },warden(name,options) {
     casts.push({name,...options});
     return {core:{x:12,y:32},hands:[{},{}]};
   }};
   const motion={matches:true,addEventListener(){},removeEventListener(){}};
   env.window.addEventListener=env.window.removeEventListener=()=>{};
   el("turntable").focus=()=>{};
-  el("commands").querySelectorAll=()=>[];
+  el("commands").querySelectorAll=el("flight-controls").querySelectorAll=()=>[];
   vm.runInContext(read("combat.js")+read("sparring.js"),env);
   env.openArmory(gallery,armors,motion,()=>{});
   assert.equal(casts.at(-1).name,"mk85");
@@ -196,6 +202,24 @@ test("armory switches suits and rivals, cycles weapons, and cleans up on close",
   }
   el("armor-next").onclick();
   assert.equal(casts.at(-1).name,"mk42");
+  el("flight-mode").onclick();
+  assert.equal(selected,"mk42");
+  assert.equal(casts.at(-1).track,"course");
+  assert.equal(casts.at(-1).travel.height,34);
+  assert.match(el("telemetry").textContent,/180 km\/h.*34 m/);
+  const key=code=>({code,preventDefault(){}});
+  gallery.onkeydown(key("KeyQ"));
+  gallery.onkeydown(key("ControlRight"));
+  gallery.onkeyup(key("KeyQ"));
+  assert.ok(keys.has("ControlLeft"));
+  gallery.onkeyup(key("ControlRight"));
+  assert.equal(keys.size,0);
+  gallery.onkeydown(key("KeyW"));
+  assert.ok(keys.has("KeyW"));
+  el("flight-mode").onclick();
+  assert.equal(keys.size,0);
+  assert.equal(el("flight-pane").hidden,true);
+  assert.equal(frames.size,0);
   el("spar").onclick();
   assert.equal(casts.at(-1).name,"hulkbuster");
   el("armor-prev").onclick();
@@ -212,10 +236,115 @@ test("armory switches suits and rivals, cycles weapons, and cleans up on close",
   assert.equal(frames.size,0);
 });
 
-function bout() {
+// Run public input and timing logic without requiring the private simulator.
+async function flightFixture(move) {
+  const T=await import("../scripts/dashboard/three.core.min.js");
+  const env=vm.createContext({T,move,coasting:s=>s.keys.has("KeyL"),reactorStep(s,dt){s.energy-=dt;}});
+  vm.runInContext(read("pilot.js").replace(/^import .*$/gm,"").replace(/^export /gm,""),env);
+  return env;
+}
+
+test("the pilot advances both Ascent steps at 120 Hz and clips long background frames",async()=>{
+  const frames=[];
+  const {pilot}=await flightFixture((s,dt)=>frames.push({boost:s.hardware.boost,coast:s.coasting,dt}));
+  const craft=pilot("igor");
+  craft.keys.add("KeyL");
+  craft.advance(1/240);
+  assert.equal(frames.length,0);
+  const sample=craft.advance(1/240);
+  assert.equal(frames.length,1);
+  assert.equal(frames[0].dt,1/120);
+  assert.equal(sample.energy,100-1/120);
+  assert.ok(frames[0].coast);
+  craft.advance(10);
+  assert.equal(frames.length,19);
+  pilot("mk85").advance(1/120);
+  assert.ok(frames[0].boost<frames.at(-1).boost);
+});
+
+test("a boosted crossing counts once and backing through a gate cannot farm points",async()=>{
+  const {pilot}=await flightFixture(s=>{
+    s.air=true;
+    s.pos.z-=s.keys.has("KeyS")?-95:95;
+    s.pos.y=17;
+    if(s.keys.has("KeyD"))s.pos.x=70;
+  });
+  const craft=pilot("mk85");
+  craft.sync(0,17);
+  assert.equal(craft.advance(1/120).streak,1);
+  craft.keys.add("KeyS");
+  craft.advance(1/120);
+  craft.keys.clear();
+  assert.equal(craft.advance(1/120).cleared,1);
+  craft.keys.add("KeyD");
+  const miss=craft.advance(2/120);
+  assert.equal(miss.next,2);
+  assert.equal(miss.cleared,1);
+  assert.equal(miss.streak,0);
+  assert.equal(miss.x,48);
+});
+
+test("steering turns the Ascent heading and realignment takes the short turn home",async()=>{
+  const {pilot}=await flightFixture(()=>{});
+  const craft=pilot("mk85");
+  craft.steer(1.5*Math.PI,-.42);
+  for(let n=0;n<8;n++)craft.advance(.1);
+  const turned=craft.advance(0);
+  assert.ok(Math.sin(turned.yaw)>.99&&turned.pitch>.4);
+  craft.align();
+  assert.ok(craft.advance(.1).yaw<turned.yaw);
+  for(let n=0;n<8;n++)craft.advance(.1);
+  const aligned=craft.advance(0);
+  assert.ok(Math.cos(aligned.yaw)>.999&&Math.abs(aligned.pitch)<.003);
+});
+
+test("flyouts use repeatable samples, including after a replay or a seek",async()=>{
+  const {flypast}=await flightFixture((s,dt)=>{
+    if(s.keys.has("KeyW"))s.pos.z-=50*dt;
+    if(s.keys.has("Space"))s.pos.y+=10*dt;
+    if(s.keys.has("ControlLeft"))s.pos.y=Math.max(0,s.pos.y-dt*10);
+    s.air=s.pos.y>0;
+  });
+  const pass=flypast("mk42","launch");
+  const mid=pass(1);
+  assert.ok(mid.progress>0&&mid.progress<1);
+  assert.ok(mid.history[0].distance<mid.now.distance);
+  assert.equal(pass(3.6).progress,1);
+  assert.deepEqual(pass(1),mid);
+  const home=flypast("mk42","return");
+  assert.equal(home(0).now.air,true);
+  assert.equal(home(2.25).now.air,false);
+});
+
+test("tap jumps, hold engages the pilot, release hovers and guard descends",()=>{
+  const m=bout(()=>{
+    let altitude;
+    const keys=new Set();
+    return {keys,sync(x,y){altitude=y;},
+      advance:()=>({height:keys.has("ControlLeft")?0:altitude,x:-16,lateral:0,vertical:0})};
+  });
+  const [p]=m.actors;
+  m.tap("jump");
+  m.frames(9);
+  assert.ok(p.y>0);
+  assert.equal(p.flight,null);
+  m.set("jump",true);
+  m.frames(14);
+  m.set("jump",false);
+  assert.ok(p.flight);
+  const y=p.y;
+  m.frames(6);
+  assert.equal(p.y,y);
+  m.set("block",true);
+  m.frames(1);
+  assert.equal(p.y,0);
+  assert.equal(p.flight,null);
+});
+
+function bout(pilot) {
   const env=vm.createContext({});
   vm.runInContext(read("combat.js"),env);
-  const match=env.createMatch("mk85","hulkbuster",2);
+  const match=env.createMatch("mk85","hulkbuster",2,pilot);
   match.frames=count=>{for(let i=0;i<count;i++)match.advance(1/60);};
   match.tap=key=>{match.set(key,true);match.set(key,false);};
   match.frames(80);

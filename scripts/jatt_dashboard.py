@@ -540,6 +540,10 @@ class Dashboard:
 # The private model and motion files never enter the public dashboard tree.
 ASCENT = Path(os.environ.get("JATT_ASCENT_ROOT") or Path.home() / ".t3/projects/yorko-ascent")
 ASCENT_FILES = {
+    "/ascent/physics.js": ("flight.js", "0eaa566c5ce7ef9e4d2d0efa86b3cb0adf8c95d8ae2757d9f1348a838f25e6ba"),
+    "/ascent/propulsion.js": ("propulsion.js", "c44f30926490746ed6b4df632b62790a944019d25ac98edf03af134c5b3f6ee7"),
+    "/ascent/emitter.js": ("emitter.js", "ca89fe0a08bbf72248b0c9b351235e99369778394a5f810a4c86f46a5d9b3d04"),
+    "/ascent/shell.js": ("shell.js", "51e5dc62e4b30836bcb273319781da7f3c99bd759ed53fd92d51e0083ed99ba2"),
     "/ascent/Mark42.glb": ("private-flight/input/Mark42.glb", "63ea9e2b97b75ca9f465632bf2258b256c90bec520d6ddd27e541aaafa8984ab"),
     "/ascent/flight.glb": ("private-flight/input/flight.glb", "0920c6559e19c3b65b73d162456eefc39cf8f91ba4d19d66c6cd54d6f75de9ac"),
     "/ascent/assembly.js": ("private-flight/assembly.js", "bbaf09e986cadd38e639be89958a16f2d4d55f180886cc2249db987bbb3e33ff"),
@@ -605,6 +609,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, *asset) if asset else self.reply(404)
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/arena.js": ("arena.js", "text/javascript"),
+                  "/pilot.js": ("pilot.js", "text/javascript"),
                   "/combat.js": ("combat.js", "text/javascript"),
                   "/bund.webp": ("bund.webp", "image/webp"),
                   "/wardens.js": ("wardens.js", "text/javascript"),
