@@ -37,9 +37,9 @@
 <p id="hint"></p>
 </section>
 <section class="build"><h2>VM images</h2>
-<div id="images"></div>
-<button id="build" disabled>Prebuild both</button>
-<p id="build-note">Builds Rocky and Ubuntu in sequence.</p>
+<div id="images" role="group" aria-label="Images to prebuild"></div>
+<button id="build" disabled aria-describedby="build-note">Prebuild</button>
+<p id="build-note" role="status">Checking build options…</p>
 </section>
 </main>
 <dialog id="person"><form id="prefs"><h2>Local display</h2>

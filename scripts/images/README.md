@@ -1,6 +1,11 @@
 # JATT Harvester images
 
-Choose **JATT → Prebuild both** in T3 or run the command below on Dakota
+In **JATT → VM images**, check one or more systems and click **Prebuild**.
+The panel checks each registered recipe, its provisioning script and its
+pinned Harvester base. A missing export can be built if its base is ready.
+Node health and capacity are checked again when the build starts.
+
+Alternatively run the command below on Dakota
 from the personal work-jatt root. Use Python 3, kubectl,
 OpenSSH and an Arc Reactor kubeconfig with access to images, storage classes,
 Longhorn, VMs and PVCs. The builder uses the existing management network
@@ -12,6 +17,9 @@ python3 -Bu scripts/jatt_images.py
 ```
 
 Pass `rocky` or `ubuntu` to rebuild one. Each export has a new name.
+For a new build target, register its title and export prefix in `RECIPES`,
+add its pin to `bases.json` and supply a matching provisioning script.
+The dashboard reads the registry. Launch support is configured separately.
 The last successful pair is selected in
 `${XDG_STATE_HOME:-$HOME/.local/state}/jatt-devsy/images/current.json`.
 Single-target builds update just that target. Selection happens atomically

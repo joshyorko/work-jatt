@@ -33,7 +33,7 @@ import threading
 import time
 from datetime import datetime
 
-from jatt_images import Cluster, selected_image
+from jatt_images import Cluster, RECIPES, build_options, selected_image
 
 ROOT = Path(__file__).resolve().parent
 CLI = ROOT / "jatt-devsy.py"
@@ -110,7 +110,11 @@ def check_request(data):
         return False
     action = data.get("action")
     if action == "build":
-        return set(data) == {"action"}
+        targets = data.get("targets")
+        return (set(data) == {"action", "targets"} and isinstance(targets, list)
+                and 0 < len(targets) <= len(RECIPES)
+                and all(isinstance(t, str) and t in RECIPES for t in targets)
+                and len(set(targets)) == len(targets))
     if data.get("profile") not in tuple(PROFILES):
         return False
     if action == "launch":
@@ -166,13 +170,13 @@ class Dashboard:
         for profile, (context, _) in PROFILES.items():
             try:
                 cluster = provider(context)
-                for runtime, target in TARGETS.items():
+                for target in RECIPES:
                     try:
                         pin = selected_image(target)
                         cluster.image(pin)
-                        images[profile, runtime] = pin["name"]
+                        images[profile, target] = pin["name"]
                     except (ValueError, OSError, KeyError, RuntimeError, subprocess.SubprocessError):
-                        images[profile, runtime] = None
+                        images[profile, target] = None
                 live = launch["workspaces"](context)
                 for item in live:
                     name = item["id"]
@@ -192,9 +196,10 @@ class Dashboard:
                                      "runtime": record.get("runtime", "docker")})
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 errors.append(profile)
+        options = build_options(Cluster())
         with self.lock:
-            self.inventory = {"images": {p: {r: images.get((p, r)) for r in TARGETS} for p in PROFILES},
-                              "machines": machines, "errors": errors}
+            self.inventory = {"images": {p: {t: images.get((p, t)) for t in RECIPES} for p in PROFILES},
+                              "recipes": options, "launchTargets": TARGETS, "machines": machines, "errors": errors}
             self.changed()
 
     def changed(self):
@@ -225,6 +230,10 @@ class Dashboard:
             if not check_request(data):
                 return 400
             action = data["action"]
+            if action == "build":
+                available = {r["id"] for r in self.inventory.get("recipes", []) if not r["reason"]}
+                if not set(data["targets"]) <= available:
+                    return 409
             key = (data.get("profile"), data.get("id"))
             task = action in TASKS
             if self.job and self.job["busy"] and (not task or self.job["action"] != "webtop"):
@@ -240,13 +249,15 @@ class Dashboard:
             if not task:
                 self.job = {"busy": True, "message": "Starting…", "start": time.time(),
                             "profile": data.get("profile"), "action": action}
+                if action == "build":
+                    self.job["targets"] = [t for t in RECIPES if t in data["targets"]]
             self.changed()
         threading.Thread(target=self.run_task if task else self.execute, args=(data,), daemon=True).start()
         return 202
 
-    def progress(self, message):
+    def progress(self, message, **fields):
         with self.lock:
-            self.job = dict(self.job, message=message)
+            self.job = dict(self.job, message=message, **fields)
             self.changed()
 
     def execute(self, data):
@@ -287,16 +298,17 @@ class Dashboard:
     def perform(self, data):
         action = data["action"]
         if action == "build":
+            targets = [t for t in RECIPES if t in data["targets"]]
+            target = RECIPES[targets[0]]["title"]
             self.progress("Checking clean bases and capacity")
-            with subprocess.Popen([sys.executable, "-Bu", str(ROOT / "jatt_images.py")],
+            with subprocess.Popen([sys.executable, "-Bu", str(ROOT / "jatt_images.py"), *targets],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True) as proc:
-                target = "Rocky"
                 for line in proc.stdout:
-                    if line.startswith("Building jatt-stonking-"):
-                        target = "Ubuntu"
-                    if line.startswith("Building jatt-"):
-                        self.progress(f"{target} · Booting builder")
+                    if line.startswith("JATT target="):
+                        current = line.strip().split("=", 1)[1]
+                        target = RECIPES[current]["title"]
+                        self.progress(f"{target} · Booting builder", current=current)
                     if line.startswith("Provisioning and sealing"):
                         self.progress(f"{target} · Installing and sealing")
                     match = re.search(r"Export progress: (\d+)%", line)
@@ -304,7 +316,7 @@ class Dashboard:
                         self.progress(f"{target} · Export {match[1]}%")
                 if proc.wait():
                     raise RuntimeError
-            return "Both images built and selected."
+            return (" / ".join(RECIPES[t]["title"] for t in targets) + " built and selected.")
         profile = data["profile"]
         context = PROFILES[profile][0]
         if action == "launch":

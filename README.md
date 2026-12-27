@@ -7,9 +7,10 @@ a local panel. Opening it or creating a worktree never provisions a machine.
 If the preview opens before the server is ready, reload it after the terminal
 prints the loopback address. Running JATT again reuses the existing server.
 
-1. On first use, click **Prebuild both**. The builder makes two reusable
-   VM images sequentially and selects them together. Rebuild only when
-   you want new images. Previous exports remain available for rollback.
+1. Under **VM images**, check the images you want and click **Prebuild**.
+   The button names your selection. You can build just one system, or
+   select both to build in sequence. Unchecked images keep their selections.
+   Previous exports remain available for rollback.
 2. Choose **Work** or **Personal** at the top. Machines and tasks follow
    the selected context. Choose Ubuntu with Docker or Rocky 10.2 with
    Podman and click **Launch**. The editor checkbox is optional.

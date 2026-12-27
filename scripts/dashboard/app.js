@@ -78,6 +78,64 @@ function machineCard(machine, busy) {
     (runtime === "docker" ? " · Ubuntu · Docker" : " · Rocky 10.2 · Podman")), buttons, tasks);
   return card;
 }
+function selectedBuilds() {
+  return [...el("images").querySelectorAll("input:checked:enabled")].map(input => input.value);
+}
+function updateBuildButton() {
+  const targets = selectedBuilds();
+  const options = state.recipes || [];
+  const title = options.find(r => r.id === targets[0])?.title.split(" · ")[0];
+  const label = targets.length === 1 ? title : targets.length === 2 && options.length === 2 ?
+    "both" : targets.length ? targets.length + " images" : "";
+  el("build").textContent = label ? "Prebuild " + label : "Prebuild";
+  el("build").disabled = pending || !targets.length;
+  const note = el("build-note");
+  if (!note.classList.contains("notice")) {
+    note.textContent = state.loading ? "Checking build options…" :
+      state.job?.action === "build" && state.job.busy ? "Prebuild in progress." :
+      !options.some(r => !r.reason) ? "No verified bases available. Check Harvester." :
+      !targets.length ? "Select one or more images above." :
+      targets.length > 1 ? "Selected images build in sequence." : "Only this image will be updated.";
+  }
+}
+function drawBuilds(profile, job) {
+  const container = el("images");
+  const options = state.recipes || [];
+  const building = job?.action === "build" && job.busy;
+  const active = building ? job.targets : [];
+  // Keep native checkbox focus and selections across server status events.
+  if (container.dataset.options !== JSON.stringify(options)) {
+    const selected = selectedBuilds();
+    container.dataset.options = JSON.stringify(options);
+    container.replaceChildren(...options.map(recipe => {
+      const row = node("label", "", "image-option");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = recipe.id;
+      input.checked = selected.includes(recipe.id) && !recipe.reason;
+      row.append(input, node("span", recipe.title), node("small", ""));
+      return row;
+    }));
+  }
+  for (const [i, recipe] of options.entries()) {
+    const row = container.children[i];
+    const input = row.querySelector("input");
+    const image = state.images[profile]?.[recipe.id];
+    const position = active.indexOf(recipe.id);
+    const current = active.indexOf(job?.current);
+    let status = image ? "Ready" : state.errors?.includes(profile) ? "Unavailable" : "Missing";
+    if (position >= 0) {
+      status = position < current ? "Built" : position === current ? "Building" : "Queued";
+    }
+    input.disabled = !!recipe.reason || building;
+    if (building) input.checked = position >= 0;
+    const text = row.querySelector("small");
+    text.textContent = recipe.reason ? status + " · " + recipe.reason : status;
+    text.className = recipe.reason ? "error" : ["Built","Ready"].includes(status) ? "ready" : "";
+    row.title = image || "";
+  }
+  updateBuildButton();
+}
 function draw() {
   if (!state) return;
   const {profile, runtime} = Object.fromEntries(new FormData(el("launch")));
@@ -90,23 +148,13 @@ function draw() {
   if (state.sky?.account) sky(state.sky, machines);
   el("live").textContent = loading ? "Checking…" : errors?.length ? "Check " + errors.join(", ") : "● Connected";
   el("ide").textContent = profile === "work" ? "VS Code" : "VS Code Insiders";
-  el("go").disabled = el("build").disabled = pending;
+  el("go").disabled = pending;
   el("build").classList.add("primary");
   const building = job?.action === "build" && job.busy;
   if (!el("hint").classList.contains("notice")) el("hint").textContent = loading ? "Checking images…" : errors?.includes(profile) ? "Check this Devsy context." :
-    building ? "Launch will be available when both images are ready." :
-    !images[profile]?.[runtime] ? "Prebuild the VM images to launch." : "";
-  el("images").replaceChildren(...[["docker","Ubuntu · Docker"],["podman","Rocky 10 · Podman"]].map(([key,title]) => {
-    const item = node("div", "", "row"), image = images[profile]?.[key];
-    let status = loading ? "Checking" : image ? "Ready" : errors?.includes(profile) ? "Unavailable" : "Missing";
-    if (building) {
-      const ubuntu = job.message.startsWith("Ubuntu");
-      status = key === "docker" ? (ubuntu ? "Building" : "Queued") : (ubuntu ? "Built" : "Building");
-    }
-    item.append(node("span", title), node("small", status, ["Built","Ready"].includes(status) ? "ready" : ""));
-    if (image) item.title = image;
-    return item;
-  }));
+    building ? "Launch will be available when the build finishes." :
+    !images[profile]?.[state.launchTargets?.[runtime]] ? "Prebuild the selected system to launch." : "";
+  drawBuilds(profile, job);
   el("job").hidden = !job;
   started = job?.busy ? job.start : undefined;
   if (job) {
@@ -156,7 +204,7 @@ async function send(data) {
     clearTimeout(feedback.timer);
     feedback.timer = setTimeout(() => {
       feedback.classList.remove("notice");
-      feedback.textContent = feedback.id === "build-note" ? "Builds Rocky and Ubuntu in sequence." : "";
+      feedback.textContent = "";
       draw();
     }, 6000);
   }
@@ -166,8 +214,8 @@ async function send(data) {
       const current = {launch:"Launching a workspace",build:"Building images",delete:"Deleting a machine",webtop:"Starting Webtop"};
       return explain((current[state.job.action] || "Operation in progress") + ". Try again when it finishes.");
     }
-    if (data.action === "launch" && !state.images[data.profile]?.[data.runtime]) {
-      return explain("That VM image isn’t ready. Select Prebuild both first.");
+    if (data.action === "launch" && !state.images[data.profile]?.[state.launchTargets[data.runtime]]) {
+      return explain("That VM image isn’t ready. Select it above and click Prebuild.");
     }
   }
   pending = true;
@@ -220,7 +268,7 @@ el("launch").onsubmit = e => {
   e.preventDefault();
   send({action:"launch", ...Object.fromEntries(new FormData(e.target)), headless:!el("editor").checked});
 };
-el("build").onclick = () => send({action:"build"});
+el("build").onclick = () => send({action:"build", targets:selectedBuilds()});
 el("typed").oninput = () => { el("destroy").disabled = el("typed").value !== selected.id; };
 el("cancel").onclick = () => el("confirm").close();
 el("delete").onsubmit = e => {
