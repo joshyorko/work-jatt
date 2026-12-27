@@ -4,8 +4,10 @@ body{margin:0}
 main{margin:auto;padding:0 22px 16px}
 header{position:relative;isolation:isolate;overflow:hidden;margin:0 -22px;height:clamp(150px,38vw,196px)}
 .landscape{position:absolute;width:100%;height:100%;inset:0;z-index:-1}
-.secret{position:absolute;border-radius:50%;padding:0;outline-offset:1px}
-.secret:is(:hover,:focus-visible){box-shadow:0 0 0 1px #fff9,0 0 18px #fff6}
+.secret{position:absolute;padding:0;outline-offset:-2px;-webkit-tap-highlight-color:transparent}
+.secret:enabled:active{transform:none}
+#tower-secret{border-radius:50%}
+#tale{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .branding{position:absolute;left:24px;bottom:20px;max-width:29%;text-shadow:0 1px 4px #090919}
 .personalize{position:absolute;right:22px;bottom:17%;width:24%;text-align:right;text-shadow:0 1px 4px #090919}
 #who,#city{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -35,7 +37,7 @@ h1,h2,p{margin:0}
 h1{font:900 italic 42px/.98 system-ui,sans-serif;letter-spacing:-.07em;margin:3px 0 8px}
 #live{letter-spacing:.06em;color:var(--mint)}
 #live.offline{color:#ffd89c}
-main{display:flex;flex-direction:column}
+main{display:flex;flex-direction:column;min-width:0}
 section{padding:19px 0 21px;border-bottom:1px solid var(--line);animation:arrive .38s ease-out backwards}
 #fleet:has(.machine){order:-1}
 header{order:-3}
@@ -77,7 +79,7 @@ p:not(:empty){margin:8px 0 0}
 .machine strong{font:600 14px ui-monospace,monospace}
 .actions{gap:8px 15px;margin-top:9px}
 .actions>*{font-size:13px}
-.actions a{color:var(--mint);font-size:15px;flex:1 0 100%;padding:8px 0}
+.actions a{color:var(--mint);font-size:15px;flex:1 1 42%;padding:8px 0}
 .danger,.error{color:#ffa595}
 .danger{margin-left:auto}
 #job{position:relative;overflow:hidden;margin:0;padding:13px 0;font-size:13px;border-bottom:1px solid var(--line)}
@@ -95,8 +97,7 @@ progress:indeterminate::after{content:"";position:absolute;inset:0;width:48%;bac
 dialog{margin:auto;max-width:min(340px,94vw);background:#161825;color:inherit;border:1px solid var(--line);padding:20px}
 dialog::backdrop{background:#070716cc;backdrop-filter:blur(5px)}
 #typed{width:100%;font:14px monospace;padding:9px;background:none;border:1px solid #83879f;margin:14px 0}
-.landscape{transition:filter .6s}
-main:has([value=podman]:checked) .landscape{filter:hue-rotate(-18deg)}
+
 @media(max-width:600px){
   #context{font-size:10px}
   .branding{left:14px;bottom:31%;max-width:35%}
@@ -161,3 +162,85 @@ button[aria-busy=true]::before,.task button:disabled::before{content:"";position
 button:disabled,#destroy:disabled{opacity:.6;cursor:wait}
 .notice{color:#ffd89c;font-size:14px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;transform:none!important}fieldset label:not(:has(:checked)):after{visibility:hidden}}
+
+#sun-secret{border-radius:50%}
+#armory{width:min(1100px,95vw);height:min(780px,90dvh);max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid #415265;border-radius:12px;background:radial-gradient(ellipse at 58% 44%,#263d52,#101b28 45%,#070d16 82%);box-shadow:0 22px 110px #000b}
+#turntable{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;outline-offset:-4px}
+#turntable:active{cursor:grabbing}
+.armor-info,#armor-index,#armor-hint{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#9edbe9;pointer-events:none}
+.armor-info{position:absolute;top:6%;left:5%}
+#armor-name{font:italic 850 clamp(24px,4.1vw,58px)/1 system-ui;letter-spacing:-.055em;color:white;margin:12px 0}
+#armor-spec{color:#bccbda;margin:0;letter-spacing:.07em}
+#armor-close,.armor-nav,#armor-hint{position:absolute}
+#armor-close{right:4%;top:4%;color:#e7eff6;padding:10px 12px}
+.armor-nav{left:5%;bottom:6%;display:flex;align-items:center;gap:15px}
+.armor-nav button{font:22px system-ui;color:white;border:1px solid #627589;border-radius:50%;width:44px;height:44px;padding:0;background:#101c28}
+.armor-nav button:hover{background:#32495f}
+#armor-hint{right:5%;bottom:8%;color:#a9baca}
+@media(max-width:690px){
+  .armor-info{top:5%}
+  #armor-name{font-size:clamp(23px,6vw,38px)}
+  #armor-hint{display:none}
+  .armor-nav{left:50%;transform:translateX(-50%);bottom:3%}
+  .armor-info,#armor-index{font-size:10px}
+}
+#spar{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);min-width:112px;height:44px;color:#c2f5ff;border:1px solid #518498;border-radius:6px;background:#0b2032;font-size:14px}
+#spar:enabled:hover{background:#174360}
+#spar:enabled:active{transform:translateX(-50%) scale(.97)}
+#armory.duel #armor-name{font-size:clamp(21px,3.5vw,42px)}
+#armory.duel #turntable{cursor:crosshair}
+@media(max-width:690px){
+  .armor-nav{left:5%;transform:none;gap:8px}
+  #spar,#spar:enabled:active{right:5%;bottom:3%;left:auto;transform:none;min-width:84px}
+  #armory.duel #armor-name{max-width:76vw;font-size:clamp(17px,4.5vw,27px)}
+  #armory #armor-hint{display:block;right:auto;left:5%;bottom:calc(3% + 51px);font-size:9px}
+}
+#loadout{position:absolute;left:5%;top:26%;border:1px solid #518498;color:#ddf7ff;background:#11263a;border-radius:6px;padding:10px 18px;min-width:96px}
+#loadout:hover{background:#184264}
+@media(max-width:690px){#loadout{top:17%;padding:7px 12px;min-width:80px}}
+@media(max-height:550px){#loadout{top:46%}#armory #armor-name{font-size:21px}.armor-nav{gap:5px}}
+#flight-status{position:absolute;bottom:4px;width:100%;left:0;text-align:center;font-size:12px;color:#ffdda2;text-shadow:0 1px 3px black;pointer-events:none}
+.actions .error{flex-basis:100%;padding:6px 0}
+.actions a{min-width:128px}
+#armory.duel{width:min(1400px,98vw);height:min(880px,95dvh);background:#09101e}
+#armory.duel .armor-nav,#armory.duel .armor-info,#armory.duel #armor-hint{display:none}
+#armory.duel #turntable{cursor:default;outline:none}
+#armory.duel #armor-close,#armory.duel #spar,#pause-match{
+  position:absolute;bottom:auto;top:12px;color:#d5e9fc;font:600 13px system-ui;
+  border:1px solid #476077;border-radius:6px;background:#0b1729d9;padding:8px 14px;min-width:0;height:auto;transform:none}
+#armory.duel #armor-close{right:2%}
+#armory.duel #spar{left:2%;right:auto}
+#pause-match{left:50%;transform:translateX(-50%)}
+#scoreboard{position:absolute;top:60px;left:4%;width:92%;display:grid;grid-template-columns:1fr 11% 1fr;align-items:center;font-weight:700;color:white;text-shadow:0 1px 4px #000c}
+.pilot{display:grid;grid-template-columns:1fr auto;gap:6px;color:#71e4ff}
+.pilot:last-child{color:#ff9266;direction:rtl}
+.pilot strong{direction:ltr;font:italic 900 clamp(13px,2.1vw,24px)/1 system-ui;text-transform:uppercase}
+.pilot:last-child strong{text-align:right}
+.pilot span{font:600 12px ui-monospace,monospace}
+.pilot meter{display:block;grid-column:1/-1;width:100%;height:13px;border:0;background:#070f23;appearance:none}
+.pilot meter:last-child{height:6px;color:#f9d064}
+.pilot meter::-webkit-meter-bar{border:none;background:#0b1320;border-radius:0;height:100%}
+.pilot meter::-webkit-meter-optimum-value{background:currentColor}
+.pilot meter::-moz-meter-bar{background:currentColor}
+.round{text-align:center;font:600 11px ui-monospace,monospace;letter-spacing:.04em}
+.round strong{display:block;font:italic 900 clamp(23px,4vw,40px) system-ui}
+#announcement{position:absolute;left:0;right:0;top:23%;text-align:center;font:italic 900 clamp(21px,4vw,58px) system-ui;text-transform:uppercase;text-shadow:0 3px 14px #020713}
+#commands{position:absolute;bottom:3%;left:4%;right:4%;display:flex;justify-content:center;gap:7px;touch-action:none;user-select:none}
+#commands button{touch-action:none;flex:1 1 0;max-width:126px;padding:12px 4px;color:#d5f7ff;background:#0a1626dd;border:1px solid #6383a4;border-radius:7px;font-size:14px}
+#commands button:is(.held,:active){background:#205e7d;box-shadow:0 0 20px #54bdff55 inset;border-color:#7ce6ff}
+#commands button.unavailable{opacity:.58}
+#commands kbd{color:#a6bdd5;margin-left:6px;font:11px ui-monospace,monospace}
+@media(max-width:690px){
+  #commands{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+  #commands button{font-size:13px;max-width:none}
+  #commands kbd{display:none}
+  #scoreboard{grid-template-columns:1fr 16% 1fr}
+  .pilot strong,.pilot span{font-size:11px}
+}
+@media(max-height:530px){
+  #scoreboard{top:46px}
+  #commands{display:flex;gap:3px}
+  #commands button{padding:8px 2px;font-size:11px}
+  #commands kbd{display:none}
+  #announcement{top:34%}
+}

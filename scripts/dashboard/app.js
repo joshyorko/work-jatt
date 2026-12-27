@@ -65,7 +65,12 @@ function machineCard(machine, busy) {
   }
   if (machine.t3) {
     serviceLink("Open T3", machine.t3);
-    button("Create pairing token", () => send({action:"pair", profile, id}));
+    button(pairingId===id ? "Creating token…" : "Create pairing token", () => send({action:"pair", profile, id}));
+    if (pairingError?.id===id) {
+      const report=node("span",pairingError.message,"error");
+      report.setAttribute("role","alert");
+      buttons.append(report);
+    }
   } else task("install-t3", "T3 nightly", "Install & start", "Installing");
   task("environment", "Devsy environment", "Check", "Checking");
   task("diagnose", "Diagnostics", "Run", "Running");
@@ -245,10 +250,20 @@ async function send(data) {
   }
   const open = data.action === "webtop" || data.webtop;
   const previous = state.job?.start;
+  if (data.action==="pair") {
+    pairingId=data.id;
+    pairingError=null;
+    signature="";
+  }
   pending = true;
   draw();
   try {
     const res = await fetch("/action", {method:"POST", headers:{"Content-Type":"application/json","X-JATT-Token":state.token}, body:JSON.stringify(data)});
+    if (!res.ok && data.action==="pair") {
+      pairingError={id:data.id,message:res.status===409?"T3 is busy or disconnected. Check the machine and retry.":
+        res.status===403?"Dashboard refreshed. Try again.":"T3 could not issue a pairing token. Check the T3 service."};
+      return;
+    }
     if (!res.ok) throw Error();
     if (open) openAfter = {previous, profile:data.profile, action:data.action};
     if (data.action === "pair") {
@@ -256,11 +271,13 @@ async function send(data) {
       el("pair-token").type = "password";
       el("copy-token").textContent = "Copy token";
       el("pairing").showModal();
-      setTimeout(() => el("pairing").close(), 300000);
+      clearTimeout(tokenTimer);
+      tokenTimer=setTimeout(() => el("pairing").close(), 300000);
     }
   } catch {
     explain("Request declined. Check the current task and try again.");
   } finally {
+    if (data.action==="pair") {pairingId=null;signature="";}
     pending = false;
     await refresh();
   }
@@ -283,7 +300,7 @@ function sky(info, machines, job) {
   el("time").textContent = info.time;
   const online = !reconnecting && !state.loading && !state.errors?.includes(el("launch").elements.profile.value);
   updateSky(info.height, machines.filter(m => m.state === "Running"),
-    online && job?.busy && job.action === "launch" && job.workspace ? job.start : null, online);
+    online && job?.busy && job.action === "launch" && job.workspace ? job.start : null, online, job?.workspace);
 }
 el("who").onclick = () => {
   const prefs = JSON.parse(localStorage.getItem(prefsKey()) || "{}");
@@ -307,9 +324,9 @@ el("launch").onsubmit = e => {
   send({action:"launch", ...Object.fromEntries(new FormData(e.target)), headless:!el("editor").checked,
         webtop:el("desktop").checked});
 };
-let openAfter;
+let openAfter, tokenTimer, pairingId, pairingError;
 el("close-token").onclick = () => el("pairing").close();
-el("pairing").onclose = () => { el("pair-token").value = ""; };
+el("pairing").onclose = () => { clearTimeout(tokenTimer); el("pair-token").value = ""; };
 el("copy-token").onclick = async () => {
   try {
     await navigator.clipboard.writeText(el("pair-token").value);
