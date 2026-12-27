@@ -172,7 +172,7 @@ function draw() {
   for (const [id, kind] of [["go","launch"],["build","build"]]) {
     el(id).setAttribute("aria-busy", String(!!job?.busy && job.action === kind));
   }
-  const launching = job?.busy && job.message.match(/^(mark-[a-z]+-\d+) · (?:Creating VM|Booting guest|Cloning checkout|Preparing workspace|Installing workspace tools)/)?.[1];
+  const launching = job?.busy && job.action === "launch" && job.workspace;
   document.body.classList.toggle("launching", Boolean(launching));
   const next = JSON.stringify([profile, machines, busy, loading, launching, errors]);
   if (next !== signature) {

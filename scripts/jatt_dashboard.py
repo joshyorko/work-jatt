@@ -206,7 +206,9 @@ class Dashboard:
                     machines.append({"profile": profile, "id": name, "state": state,
                                      "runtime": record.get("runtime", "docker")})
                     if state == "Running" and not (self.job and self.job["busy"]):
-                        self.restore((profile, name), context)
+                        key = (profile, name)
+                        if not all(self.local_port(key, service) for service in ("t3", "webtop")):
+                            self.restore(key, context)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 errors.append(profile)
         options = build_options(Cluster())
@@ -290,6 +292,8 @@ class Dashboard:
             error = type(exc).__name__
             if isinstance(exc, BlockingIOError):
                 message = "A terminal operation holds this profile. Finish it and retry."
+            elif data["action"] == "launch" and self.job.get("phases", {}).get("workspace") is not None:
+                message = "Workspace ready. Webtop couldn’t connect. Retry from Machines."
             elif data["action"] == "launch":
                 message = "Launch failed. Check the image and Devsy context, then inspect the workspace."
             elif data["action"] == "build":
@@ -392,8 +396,10 @@ class Dashboard:
         try:
             for line in proc.stdout:
                 for marker, stage in (("Waiting for guest IP", "Booting guest"), ("Machine ready", "Cloning checkout"),
+                                      ("running initializeCommand", "Initializing checkout"),
                                       ("preparing devcontainer", "Preparing workspace"),
-                                      ("running lifecycle hooks", "Installing workspace tools")):
+                                      ("injecting agent", "Connecting agent"),
+                                      ("running lifecycle hooks", "Configuring workspace")):
                     if marker in line and "[OK]" not in line:
                         self.phase(stage, f"{name} · {stage}")
                 if line.strip().startswith("[OK]") and "up: ready" in line:

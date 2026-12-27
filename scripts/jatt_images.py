@@ -101,13 +101,16 @@ class Cluster:
         self.context = context
         self.command = ["kubectl", "--kubeconfig", self.kubeconfig, "--context", context]
 
-    def get(self, kind, name="", namespace=NS):
+    def get(self, kind, name="", namespace=NS, *, missing_ok=False):
         args = [*self.command, "get", kind, "-o", "json"]
         if name:
             args.append(name)
         if namespace:
             args.extend(["-n", namespace])
-        return json.loads(run(args))
+        if missing_ok:
+            args.append("--ignore-not-found")
+        result = run(args)
+        return None if missing_ok and not result else json.loads(result)
 
     def image(self, pin):
         image = self.get(IMAGES, pin["name"])
@@ -151,13 +154,16 @@ class Cluster:
         return json.loads(result)["metadata"]["uid"]
 
     def remove(self, kind, name, uid, endpoint):
-        obj = self.get(kind, name)
+        obj = self.get(kind, name, missing_ok=True)
+        if obj is None:
+            return
         labels = obj["metadata"]["labels"]
         require(obj["metadata"]["uid"] == uid and labels.get("app.kubernetes.io/managed-by") == "harvester-image-baker",
                 f"Refusing to remove unverified {name}")
         options = {"apiVersion": "v1", "kind": "DeleteOptions", "propagationPolicy": "Foreground",
                    "preconditions": {"uid": uid}}
-        run([*self.command, "delete", "--raw", endpoint + "/" + name, "-f", "-"], data=json.dumps(options))
+        if not obj["metadata"].get("deletionTimestamp"):
+            run([*self.command, "delete", "--raw", endpoint + "/" + name, "-f", "-"], data=json.dumps(options))
         run([*self.command, "wait", "--for=delete", kind + "/" + name, "-n", NS, "--timeout=240s"], timeout=250)
 
 

@@ -60,6 +60,16 @@ class BakeTests(unittest.TestCase):
             self.cluster.remove("vm", "test", "uid", "/api/test")
         self.assertEqual(json.loads(command.call_args_list[0].kwargs["data"])["preconditions"], {"uid": "uid"})
 
+    def test_cleanup_handles_operator_deletion_without_reissuing_it(self):
+        self.cluster.get.side_effect = [None, {"metadata": {
+            "uid": "disk", "deletionTimestamp": "now",
+            "labels": {"app.kubernetes.io/managed-by": "harvester-image-baker"}}}]
+        with patch.object(images, "run") as command:
+            self.cluster.remove("vm", "test", "uid", "/api/test")
+            self.cluster.remove("pvc", "test-rootdisk", "disk", "/api/test")
+        command.assert_called_once()
+        self.assertIn("wait", command.call_args.args[0])
+
     def test_one_entrypoint_both_targets(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(images.os.environ, XDG_STATE_HOME=tmp), patch.object(
             images, "build", side_effect=[{"name": "rocky"}, {"name": "ubuntu"}]
