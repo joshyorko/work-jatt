@@ -12,6 +12,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class WebtopSocketTests(unittest.TestCase):
+    def test_cached_workspace_is_profile_specific_and_never_pulls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = root / ".devcontainer/webtop"
+            shutil.copytree(ROOT / ".devcontainer/webtop", profile, ignore=shutil.ignore_patterns(".env"))
+            run = ["bash", profile / "initialize.sh", root]
+            env = {"PATH": os.environ["PATH"], "HOME": tmp}
+            image = "localhost/jatt-personal:v1"
+            for _ in range(2):
+                subprocess.run(run, check=True, env=dict(env, WORK_JATT_IMAGE=image))
+                settings = (profile / ".env").read_text().splitlines()
+                self.assertIn("WORK_JATT_IMAGE=" + image, settings)
+                self.assertIn("WORK_JATT_PULL_POLICY=never", settings)
+                self.assertEqual(settings.count("WEBTOP_IMAGE=localhost/jatt-webtop:v1"), 1)
+            result = subprocess.run(run, env=dict(env, WORK_JATT_IMAGE="localhost/jatt-work:v1"),
+                                    capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+
     def test_fresh_and_reused_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp).resolve()

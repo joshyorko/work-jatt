@@ -11,6 +11,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -100,13 +101,16 @@ class Cluster:
         self.context = context
         self.command = ["kubectl", "--kubeconfig", self.kubeconfig, "--context", context]
 
-    def get(self, kind, name="", namespace=NS):
+    def get(self, kind, name="", namespace=NS, *, missing_ok=False):
         args = [*self.command, "get", kind, "-o", "json"]
         if name:
             args.append(name)
         if namespace:
             args.extend(["-n", namespace])
-        return json.loads(run(args))
+        if missing_ok:
+            args.append("--ignore-not-found")
+        result = run(args)
+        return None if missing_ok and not result else json.loads(result)
 
     def image(self, pin):
         image = self.get(IMAGES, pin["name"])
@@ -139,7 +143,7 @@ class Cluster:
         require(conditions["Ready"] == "True" and all(conditions[k] == "False"
                 for k in ("MemoryPressure", "DiskPressure", "PIDPressure")), "Node under pressure")
         disks = self.get("nodes.longhorn.io", namespace=LONGHORN)["items"][0]["status"]["diskStatus"]
-        require(any(d["storageAvailable"] > 48 * 2**30 and
+        require(any(d["storageAvailable"] > 96 * 2**30 and
                     {"Ready", "Schedulable"} <= {c["type"] for c in d["conditions"] if c["status"] == "True"}
                     for d in disks.values()), "Insufficient ready storage")
         print(run([*self.command, "top", "nodes"]), flush=True)
@@ -150,14 +154,22 @@ class Cluster:
         return json.loads(result)["metadata"]["uid"]
 
     def remove(self, kind, name, uid, endpoint):
-        obj = self.get(kind, name)
+        obj = self.get(kind, name, missing_ok=True)
+        if obj is None:
+            return
         labels = obj["metadata"]["labels"]
         require(obj["metadata"]["uid"] == uid and labels.get("app.kubernetes.io/managed-by") == "harvester-image-baker",
                 f"Refusing to remove unverified {name}")
         options = {"apiVersion": "v1", "kind": "DeleteOptions", "propagationPolicy": "Foreground",
                    "preconditions": {"uid": uid}}
-        run([*self.command, "delete", "--raw", endpoint + "/" + name, "-f", "-"], data=json.dumps(options))
+        if not obj["metadata"].get("deletionTimestamp"):
+            run([*self.command, "delete", "--raw", endpoint + "/" + name, "-f", "-"], data=json.dumps(options))
         run([*self.command, "wait", "--for=delete", kind + "/" + name, "-n", NS, "--timeout=240s"], timeout=250)
+
+
+def cache_inputs():
+    dev = HERE.parent / ".devcontainer"
+    return {INPUTS / "cache.sh": "cache.sh", dev / "Dockerfile.prebuild": "Dockerfile.prebuild"}
 
 
 def provision(plan, ip, key, target):
@@ -175,14 +187,24 @@ test "$(uname -m)" = x86_64
 test "$(hostname -s)" = {plan.builder_vm_name}
 cloud-init status --wait
 """
-    script += (INPUTS / f"{target}.sh").read_text() + "\n" + (INPUTS / "seal.sh").read_text()
+    # Transfer only the reviewed build inputs, never a checkout or Docker config.
+    archive = key.parent / "inputs.tar"
+    with tarfile.open(archive, "w") as tar:
+        for path, member in cache_inputs().items():
+            require(path.is_file() and not path.is_symlink(), "Invalid cache input")
+            tar.add(path, arcname=member, recursive=False)
+    with archive.open("rb") as stream:
+        subprocess.run([*ssh, "sudo -n mkdir /run/jatt-build && sudo -n tar -xf - -C /run/jatt-build"],
+                       stdin=stream, check=True, timeout=30)
+    script += (INPUTS / f"{target}.sh").read_text() + "\nbash /run/jatt-build/cache.sh\n" + (INPUTS / "seal.sh").read_text()
     result = subprocess.run([*ssh, "sudo -n bash -s"], input=script, text=True, stdout=subprocess.PIPE,
-                            timeout=1200)
+                            timeout=1800)
     print(result.stdout[-1400:], flush=True)
     result.check_returncode()
     versions = dict(line[5:].split("=", 1) for line in result.stdout.splitlines() if line.startswith("JATT "))
-    require(versions.pop("sealed") == "yes" and all(versions[k] for k in
-            ("git", "os", "runtime", "compose", "kernel", "qemu", "host", "machine")), "Incomplete provisioning")
+    require(versions.pop("sealed", "") == "yes" and all(versions[k] for k in
+            ("git", "os", "runtime", "compose", "kernel", "qemu", "host", "machine",
+             "work", "personal", "webtop", "available_bytes")), "Incomplete provisioning")
     return versions
 
 
@@ -205,9 +227,10 @@ def build(cluster, target, output):
         vm_namespace=NS, image_namespace=NS, base_image=base, output_image_name=image_name,
         output_storage_class=SC, output_storage_params={k: params[k] for k in
             ("encrypted", "migratable", "numberOfReplicas", "staleReplicaTimeout")},
-        cloud_init_template="", network="default/mgmt-untagged", cpu=4, memory="6Gi", disk="12Gi",
-        ssh_user="devsy", ssh_port="22", ssh_flags=[], ssh_public_key="", builder_vm_name=name)
-    inputs = [Path(__file__), Path(baker.__file__), *(INPUTS / f for f in
+        cloud_init_template="", network="default/mgmt-untagged", cpu=4, memory="6Gi", disk="40Gi",
+        ssh_user="devsy", ssh_port="22", ssh_flags=[], ssh_public_key="", builder_vm_name=name,
+        export_timeout_seconds=1800)
+    inputs = [Path(__file__), Path(baker.__file__), *cache_inputs(), *(INPUTS / f for f in
               ("bases.json", "instance.yaml", "seal.sh", f"{target}.sh"))]
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}
     vm_uid = pvc_uid = None
@@ -250,7 +273,7 @@ def build(cluster, target, output):
             print(f"Exporting {image_name} ({uid})", flush=True)
             baker.wait_for_image_export(plan)
             backing = cluster.get("backingimages.longhorn.io", "vmi-" + uid, LONGHORN)
-            record = {"name": image_name, "uid": uid, "sha512": backing["status"]["checksum"],
+            record = {"name": image_name, "uid": uid, "cache": "v1", "sha512": backing["status"]["checksum"],
                       "started": timestamp.isoformat(), "base": pin, "inputs": hashes, "versions": versions}
             record["storageClass"] = cluster.image(record)
             record["seconds"] = round(time.monotonic() - started, 1)

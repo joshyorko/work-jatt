@@ -9,7 +9,7 @@ Alternatively run the command below on Dakota
 from the personal work-jatt root. Use Python 3, kubectl,
 OpenSSH and an Arc Reactor kubeconfig with access to images, storage classes,
 Longhorn, VMs and PVCs. The builder uses the existing management network
-and a 4 vCPU, 6 GiB guest with a 12 GiB disk. Check available CPU and
+and a 4 vCPU, 6 GiB guest with a 40 GiB disk. Check available CPU and
 memory before starting. The default command runs Rocky first, then Ubuntu.
 
 ```sh
@@ -51,9 +51,19 @@ The OS scripts install Git, the guest agent and the runtime. Ubuntu uses a
 checksum-pinned Docker signing key and signed Stonking packages. Rocky uses
 signed distribution packages and the provider's pinned Compose binary. The
 package repositories move, so rebuilds record actual versions and are not
-byte-for-byte reproducible. VKMS supplies the software display. The JATT
-workspace and Webtop container images are pulled separately. No registry
-login, project checkout or application data is needed to build the VM.
+byte-for-byte reproducible. VKMS supplies the software display.
+The builder keeps anonymous container images on the guest disk. It sends
+only the prebuild Dockerfile and cache script, never a project checkout,
+login, home directory or registry configuration. It records image IDs and
+sizes, checks the tool binaries offline, requires at least 4 GiB of free
+space and removes daemon identity before export.
+
+To refresh, update the base digest in `.devcontainer/Dockerfile.prebuild`
+and the Work and Webtop digests in `scripts/images/cache.sh`, then prebuild
+the desired targets again. Rebuilding also refreshes the public CLI installers.
+The `v1` local tags are scoped to the fresh VM and the launch record points
+to its unique export. Earlier selections without a cache keep their original
+pull behavior. New selections require the matching checkout support.
 
 Harvester provider 1.4.0's bundled Rocky bootstrap previously failed its
 unprivileged cloud-init status check on `/run/cloud-init/cloud.cfg`. The

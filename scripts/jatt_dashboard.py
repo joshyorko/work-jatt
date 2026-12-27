@@ -48,6 +48,12 @@ cid=$(sudo -n docker -H unix:///var/run/docker.sock ps -q --filter "label=com.do
 test -n "$cid"
 sudo -n docker -H unix:///var/run/docker.sock port "$cid" 3000/tcp
 """
+T3_PORT = """export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user is-active --quiet t3code.service &&
+  jq -er '.port | select(type == "number")' "$HOME/.t3/userdata/server-runtime.json" """
+DISCOVER = f"""if port=$({T3_PORT} 2>/dev/null); then echo "t3=$port"; fi
+if port=$({PORT_QUERY} 2>/dev/null); then echo "webtop=$port"; fi"""
+PAIR = '"$HOME/.local/bin/t3" auth pairing create --ttl 5m --label JATT --json'
 
 
 def local_sky():
@@ -118,22 +124,26 @@ def check_request(data):
     if data.get("profile") not in tuple(PROFILES):
         return False
     if action == "launch":
-        return (set(data) == {"action", "profile", "runtime", "headless"}
+        return (set(data) in ({"action", "profile", "runtime", "headless"},
+                              {"action", "profile", "runtime", "headless", "webtop"})
+                and type(data.get("webtop", False)) is bool
                 and data["runtime"] in tuple(TARGETS) and type(data["headless"]) is bool)
     name = data.get("id")
     if not isinstance(name, str) or not ID.fullmatch(name):
         return False
     if action == "delete":
         return set(data) == {"action", "profile", "id", "confirm"} and data["confirm"] == name
-    return action in ("webtop", *TASKS) and set(data) == {"action", "profile", "id"}
+    return action in ("webtop", "pair", *TASKS) and set(data) == {"action", "profile", "id"}
 
 
-def listening(port):
+def listening(port, service="webtop"):
     connection = http.client.HTTPConnection(HOST, port, timeout=2)
     try:
         connection.request("GET", "/")
         response = connection.getresponse()
         body = response.read(65536).lower()
+        if service == "t3":
+            return response.status == 200 and b"t3 code" in body
         return response.status == 200 and (b"selkies" in body or b"webtop" in body)
     except (OSError, http.client.HTTPException):
         return False
@@ -159,6 +169,7 @@ class Dashboard:
         self.job = None
         self.inventory = {"images": {}, "machines": [], "loading": True}
         self.tunnels = {}
+        self.connect_lock = threading.Lock()
         self.sessions = {}
         self.tasks = {}
         self.refresh = threading.Event()
@@ -194,6 +205,10 @@ class Dashboard:
                         state = "Unknown"
                     machines.append({"profile": profile, "id": name, "state": state,
                                      "runtime": record.get("runtime", "docker")})
+                    if state == "Running" and not (self.job and self.job["busy"]):
+                        key = (profile, name)
+                        if not all(self.local_port(key, service) for service in ("t3", "webtop")):
+                            self.restore(key, context)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 errors.append(profile)
         options = build_options(Cluster())
@@ -216,10 +231,9 @@ class Dashboard:
         with self.lock:
             machines = []
             for machine in self.inventory["machines"]:
-                tunnel = self.tunnels.get((machine["profile"], machine["id"]))
-                port = tunnel[1] if tunnel and tunnel[0].poll() is None else None
                 key = (machine["profile"], machine["id"])
-                machines.append(dict(machine, port=port, tasks=self.tasks.get(key, {}).copy()))
+                machines.append(dict(machine, port=self.local_port(key, "webtop"),
+                                     t3=self.local_port(key, "t3"), tasks=self.tasks.get(key, {}).copy()))
             return dict(self.inventory, machines=machines, job=self.job, token=self.token,
                         sky=self.sky, revision=self.revision)
 
@@ -227,7 +241,7 @@ class Dashboard:
         with self.lock:
             if not secrets.compare_digest(self.token, token):
                 return 403
-            if not check_request(data):
+            if not check_request(data) or data["action"] == "pair":
                 return 400
             action = data["action"]
             if action == "build":
@@ -251,6 +265,8 @@ class Dashboard:
                             "profile": data.get("profile"), "action": action}
                 if action == "build":
                     self.job["targets"] = [t for t in RECIPES if t in data["targets"]]
+                if action == "launch":
+                    self.job["webtop"] = data.get("webtop", False)
             self.changed()
         threading.Thread(target=self.run_task if task else self.execute, args=(data,), daemon=True).start()
         return 202
@@ -258,6 +274,13 @@ class Dashboard:
     def progress(self, message, **fields):
         with self.lock:
             self.job = dict(self.job, message=message, **fields)
+            self.changed()
+
+    def phase(self, name, message, **fields):
+        with self.lock:
+            phases = self.job.setdefault("phases", {}).copy()
+            phases.setdefault(name, round(time.time() - self.job["start"], 2))
+            self.job = dict(self.job, phases=phases, message=message, **fields)
             self.changed()
 
     def execute(self, data):
@@ -269,6 +292,8 @@ class Dashboard:
             error = type(exc).__name__
             if isinstance(exc, BlockingIOError):
                 message = "A terminal operation holds this profile. Finish it and retry."
+            elif data["action"] == "launch" and self.job.get("phases", {}).get("workspace") is not None:
+                message = "Workspace ready. Webtop couldn’t connect. Retry from Machines."
             elif data["action"] == "launch":
                 message = "Launch failed. Check the image and Devsy context, then inspect the workspace."
             elif data["action"] == "build":
@@ -324,7 +349,9 @@ class Dashboard:
             if data["headless"]:
                 args.append("--headless")
             self.progress("Checking the selected image")
-            launch["main"](args, monitor=self.monitor)
+            name = launch["main"](args, monitor=self.monitor)
+            if data.get("webtop"):
+                return self.webtop((profile, name), context, started=True)
             return "Workspace ready. Start Webtop from Machines."
         name = data["id"]
         key = (profile, name)
@@ -337,12 +364,15 @@ class Dashboard:
         if action == "install-t3":
             command = "cd /workspaces/work-jatt && T3CODE_CHANNEL=nightly /bin/bash .vscode/install-t3-service.sh"
             output([*workspace_ssh(context, name), "--command", command], timeout=900)
+            remote = output([*workspace_ssh(context, name), "--command", T3_PORT])
+            self.forward(key, context, "t3", int(remote))
             return {"message": "T3 service active in this workspace."}
         if action == "delete":
             self.progress(f"Deleting {name} and its disk")
             subprocess.run([sys.executable, "-B", str(CLI), "delete", profile], text=True,
                            input=name + "\n", capture_output=True, check=True)
-            self.disconnect(key)
+            for service in ("webtop", "t3"):
+                self.disconnect((*key, service))
             stop_local(self.sessions.pop(key, None))
             with self.lock:
                 self.tasks.pop(key, None)
@@ -356,7 +386,9 @@ class Dashboard:
         return self.webtop(key, context)
 
     def monitor(self, context, command, name, remember):
-        self.progress(f"{name} · Creating VM")
+        self.phase("create", f"{name} · Creating VM", workspace=name)
+        if self.job.get("webtop"):
+            command.extend(["--init-env", "WORK_JATT_OPEN_WEBTOP=1"])
         proc = subprocess.Popen(["devsy", *command, "--context", context, "--result-format", "plain"],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 text=True, start_new_session=True)
@@ -364,10 +396,12 @@ class Dashboard:
         try:
             for line in proc.stdout:
                 for marker, stage in (("Waiting for guest IP", "Booting guest"), ("Machine ready", "Cloning checkout"),
+                                      ("running initializeCommand", "Initializing checkout"),
                                       ("preparing devcontainer", "Preparing workspace"),
-                                      ("running lifecycle hooks", "Installing workspace tools")):
-                    if marker in line:
-                        self.progress(f"{name} · {stage}")
+                                      ("injecting agent", "Connecting agent"),
+                                      ("running lifecycle hooks", "Configuring workspace")):
+                    if marker in line and "[OK]" not in line:
+                        self.phase(stage, f"{name} · {stage}")
                 if line.strip().startswith("[OK]") and "up: ready" in line:
                     ready = True
                     break
@@ -377,10 +411,13 @@ class Dashboard:
             tracked = remember()
         if not tracked:
             raise ValueError("Missing identity")
+        self.phase("workspace", f"{name} · Workspace ready")
+        self.refresh.set()
         if proc.poll() is None:
             profile = next(p for p, (c, _) in PROFILES.items() if c == context)
             self.sessions[profile, name] = proc
             threading.Thread(target=proc.communicate, daemon=True).start()
+        return name
 
     def disconnect(self, key):
         with self.lock:
@@ -388,37 +425,93 @@ class Dashboard:
         if tunnel:
             stop_local(tunnel[0])
 
-    def webtop(self, key, context):
-        _, name = key
-        existing = self.tunnels.get(key)
-        if existing and existing[0].poll() is None and listening(existing[1]):
-            return "Webtop is connected."
-        self.disconnect(key)
-        self.progress(f"{name} · Starting Webtop")
-        ssh = workspace_ssh(context, name)
-        output([*ssh, "--command", START], timeout=900)
-        published = output([*ssh, "--command", PORT_QUERY])
-        match = re.search(r"(?m)^127\.0\.0\.1:(\d+)\s*$", published)
-        if not match or not 0 < int(match[1]) < 65536:
-            raise ValueError("No private guest port")
-        self.progress(f"{name} · Connecting to guest port {match[1]}")
-        # Devsy reaches the sibling on the private Compose network, even when
-        # the guest's published port differs between launches.
+    def local_port(self, key, service):
+        tunnel = self.tunnels.get((*key, service))
+        return tunnel[1] if tunnel and tunnel[0].poll() is None else None
+
+    def restore(self, key, context):
+        # Probe only already-running, identity-checked workspaces. Never start a
+        # service to discover it or use a URL supplied by the workspace.
+        try:
+            lines = output([*workspace_ssh(context, key[1]), "--command", DISCOVER]).splitlines()
+        except (OSError, subprocess.SubprocessError):
+            return
+        for line in lines:
+            match = re.fullmatch(r"(t3=|webtop=127\.0\.0\.1:)(\d{1,5})", line)
+            if match:
+                service = "t3" if line.startswith("t3=") else "webtop"
+                try:
+                    self.forward(key, context, service, int(match[2]) if service == "t3" else 3000)
+                except (OSError, ValueError, RuntimeError):
+                    continue
+
+    def pair(self, data, token):
+        key = (data["profile"], data["id"])
+        with self.lock:
+            if not secrets.compare_digest(self.token, token):
+                return 403, b""
+            port = self.local_port(key, "t3")
+            if not port or (self.job and self.job["busy"]):
+                return 409, b""
+            self.token = secrets.token_urlsafe(32)
+            self.changed()
+        profile, name = key
+        context = PROFILES[profile][0]
+        try:
+            launch["verified"](profile, name, launch["workspaces"](context))
+            if not listening(port, "t3"):
+                return 409, b""
+            # Return only to the requesting browser, never via events, jobs or logs.
+            result = json.loads(output([*workspace_ssh(context, name), "--command", PAIR]))
+            value = result["token"]
+            if not isinstance(value, str) or not value:
+                return 502, b""
+            return 200, json.dumps({"token": value}).encode()
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            return 502, b""
+
+    def forward(self, key, context, service, remote_port):
+        with self.connect_lock:
+            existing = self.local_port(key, service)
+            if existing and listening(existing, service):
+                return existing
+            self.disconnect((*key, service))
+            return self.open_tunnel(key, context, service, remote_port)
+
+    def open_tunnel(self, key, context, service, remote_port):
+        if not 0 < remote_port < 65536:
+            raise ValueError("Invalid port")
+        remote = f"{HOST}:{remote_port}" if service == "t3" else "webtop:3000"
+        ssh = workspace_ssh(context, key[1])
         with socket.socket() as sock:
             sock.bind((HOST, 0))
             port = sock.getsockname()[1]
-        proc = subprocess.Popen([*ssh, "--forward-ports", f"{HOST}:{port}:webtop:3000"],
+        proc = subprocess.Popen([*ssh, "--forward-ports", f"{HOST}:{port}:{remote}"],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(60):
             if proc.poll() is not None:
                 break
-            if listening(port) and proc.poll() is None:
+            if listening(port, service) and proc.poll() is None:
                 with self.lock:
-                    self.tunnels[key] = (proc, port)
-                return f"{name} · Webtop ready on port {port}"
-            time.sleep(0.5)
+                    self.tunnels[(*key, service)] = (proc, port)
+                    self.changed()
+                return port
+            time.sleep(0.25)
         stop_local(proc)
         raise RuntimeError("Tunnel failed")
+
+    def webtop(self, key, context, started=False):
+        _, name = key
+        if not started:
+            self.phase("desktop", f"{name} · Starting Webtop")
+            published = output([*workspace_ssh(context, name), "--command",
+                                START + " >&2 && " + PORT_QUERY], timeout=900)
+            if not re.search(r"(?m)^127\.0\.0\.1:\d+\s*$", published):
+                raise ValueError("No private guest port")
+        self.phase("tunnel", f"{name} · Connecting to Webtop")
+        port = self.forward(key, context, "webtop", 3000)
+        self.phase("connected", f"{name} · Webtop connected", port=port)
+        return f"{name} · Webtop connected"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -487,7 +580,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 1024 or self.headers.get("Transfer-Encoding"):
                 return self.reply(400)
             data = json.loads(self.rfile.read(length))
-            self.reply(self.server.app.submit(data, self.headers.get("X-JATT-Token", "")))
+            token = self.headers.get("X-JATT-Token", "")
+            if check_request(data) and data["action"] == "pair":
+                return self.reply(*self.server.app.pair(data, token))
+            self.reply(self.server.app.submit(data, token))
         except (TypeError, ValueError):
             self.reply(400)
 

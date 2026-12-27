@@ -50,11 +50,14 @@ class ReviewBootstrapTests(unittest.TestCase):
                                  "list --versions joshyorko/tools/review",
                                  "upgrade joshyorko/tools/review"])
 
-    def test_shared_omp_configuration_uses_current_launcher_variable(self):
+    def test_default_workspace_does_not_require_review(self):
         config = json.loads((ROOT / ".devcontainer/devcontainer.json").read_text())
         environment = compose_config()['services'][config['service']]['environment']
-        self.assertEqual(environment["REVIEW_RUNTIME"], "auto")
-        self.assertEqual(environment["REVIEW_INHERIT_OMP_CONFIG"], "1")
+        self.assertFalse(any(key.startswith("REVIEW_") for key in environment))
+        for path in ("Dockerfile.prebuild", "scripts/install-review-tools.sh", "scripts/bootstrap-review.sh"):
+            script = (ROOT / ".devcontainer" / path).read_text()
+            for tool in ("apptainer", "squashfuse", "gocryptfs", "fuse2fs", "install-review-package"):
+                self.assertNotIn(tool, script)
         self.assertEqual(environment["LUNA_FACTORY_ENABLED"], "1")
         self.assertEqual(environment["LUNA_FACTORY_CAPACITY"], "3")
         self.assertNotIn("REVIEW_TEST_KVM_DEVICE", environment)

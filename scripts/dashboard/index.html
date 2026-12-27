@@ -32,6 +32,7 @@
 <label><input type="radio" name="runtime" value="podman"><svg class="os" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#12b486"/><path d="m4 23 11-11 5 5-11 11zm9 6 10-10 5 5q-5 7-15 5" fill="#f9fffc"/></svg>Rocky 10.2<small>Podman</small></label>
 </fieldset>
 <label class="check"><input type="checkbox" id="editor"> Open <span id="ide">VS Code</span> on launch</label>
+<label class="check"><input type="checkbox" id="desktop"> Open Webtop on launch</label>
 <button class="primary" id="go" disabled><svg viewBox="0 0 24 24"><path d="M4 15l-2 5 6-1M8 16l-4-4 5-2Q14 2 22 2q0 8-8 13l-2 5z"/><circle cx="16" cy="8" r="2"/></svg> Launch</button>
 </form>
 <p id="hint"></p>
@@ -42,6 +43,12 @@
 <p id="build-note" role="status">Checking build options…</p>
 </section>
 </main>
+<dialog id="pairing">
+<h2>Pair with T3</h2>
+<p>One use, valid for five minutes. Close to clear this token.</p>
+<input id="pair-token" aria-label="Pairing token" readonly autocomplete="off" type="password">
+<div class="actions"><button id="copy-token">Copy token</button><button id="close-token">Close</button></div>
+</dialog>
 <dialog id="person"><form id="prefs"><h2>Local display</h2>
 <label>Name <input name="name" maxlength="40" autocomplete="off"></label>
 <label>City <input name="city" maxlength="60" autocomplete="off"></label>

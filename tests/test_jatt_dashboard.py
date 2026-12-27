@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
     import jatt_dashboard as dashboard
@@ -116,3 +116,42 @@ class DashboardTest(unittest.TestCase):
             for entry in call.call_args_list:
                 self.assertIn("work", entry.args[0])
                 self.assertNotIn("never-return-this", str(entry))
+
+    def test_open_webtop_is_opt_in(self):
+        data = {"action": "launch", "profile": "work", "runtime": "docker", "headless": True}
+        app = self.server.app
+        app.job = {}
+        with patch.dict(dashboard.launch, main=Mock(return_value="mark-midas-12")), patch.object(app, "webtop") as open_desktop:
+            app.perform(data)
+            open_desktop.assert_not_called()
+            self.assertTrue(dashboard.check_request(dict(data, webtop=True)))
+            self.assertFalse(dashboard.check_request(dict(data, webtop="1")))
+            app.perform(dict(data, webtop=True))
+            open_desktop.assert_called_once_with(("work", "mark-midas-12"), "work", started=True)
+
+    def test_pairing_response_never_enters_status(self):
+        app = self.server.app
+        key = ("work", "mark-midas-12")
+        app.tunnels[(*key, "t3")] = (Mock(**{"poll.return_value": None}), 42001)
+        data = {"action": "pair", "profile": key[0], "id": key[1]}
+        with patch.dict(dashboard.launch, verified=Mock(), workspaces=Mock()), patch.object(
+                dashboard, "listening", return_value=True), patch.object(
+                dashboard, "output", return_value='{"token":"synthetic-pairing-value"}') as command:
+            token = app.token
+            self.assertEqual(app.pair(data, "wrong")[0], 403)
+            command.assert_not_called()
+            result = self.request("/action", data)
+            self.assertEqual(result.status, 200)
+            self.assertEqual(json.load(result)["token"], "synthetic-pairing-value")
+            self.assertEqual(app.pair(data, token)[0], 403)
+            self.assertNotIn("synthetic-pairing-value", json.dumps(app.snapshot()))
+            self.assertEqual(command.call_count, 1)
+
+    def test_discovery_uses_verified_machine_and_fixed_services(self):
+        app = self.server.app
+        key = ("personal", "mark-midas-12")
+        with patch.object(dashboard, "output", return_value="t3=3773\nwebtop=127.0.0.1:43211\nurl=other"), \
+             patch.object(app, "forward") as forward:
+            app.restore(key, "default")
+            self.assertEqual([c.args for c in forward.call_args_list],
+                             [(key, "default", "t3", 3773), (key, "default", "webtop", 3000)])
