@@ -298,8 +298,8 @@ class AgentWorkflowSetupTests(unittest.TestCase):
         task = (repo / ".vscode/install-t3-service.sh").read_text()
         self.assertLess(bootstrap.index("run_script install-claude-code.sh"),
                         bootstrap.index("run_script setup-provider-plugins.sh"))
-        self.assertLess(bootstrap.index("run_script setup-provider-plugins.sh"),
-                        bootstrap.index("run_script install-review-package.sh"))
+        self.assertNotIn("run_script install-review-package.sh", bootstrap)
+        self.assertNotIn("run_script build-fuse2fs.sh", bootstrap)
         self.assertLess(runtime.index("/install-claude-code.sh"),
                         runtime.index("/setup-provider-plugins.sh"))
         self.assertLess(task.index("/setup-provider-plugins.sh"),

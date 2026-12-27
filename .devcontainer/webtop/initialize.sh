@@ -10,7 +10,7 @@ case "$socket" in
   ''|/var/run/docker.sock|/run/podman/podman.sock) ;;
   *) printf 'Invalid Work JATT socket path\n' >&2; exit 1 ;;
 esac
-if [[ -n $image && ! $image =~ ^ghcr\.io/(jyorko|joshyorko)/work-jatt-prebuild(:latest|@sha256:[a-f0-9]{64})$ ]]; then
+if [[ -n $image && $image != localhost/jatt-personal:v1 && ! $image =~ ^ghcr\.io/(jyorko|joshyorko)/work-jatt-prebuild(:latest|@sha256:[a-f0-9]{64})$ ]]; then
   printf 'Invalid Work JATT prebuild image reference\n' >&2
   exit 1
 fi
@@ -22,7 +22,9 @@ trap 'rm -f -- "$settings"' EXIT
 write_image_settings() {
   [[ -n $image ]] || return 0
   printf '\nWORK_JATT_IMAGE=%s\n' "$image"
-  if [[ $image == *:latest ]]; then
+  if [[ $image == localhost/jatt-personal:v1 ]]; then
+    printf 'WORK_JATT_PULL_POLICY=never\nWEBTOP_IMAGE=localhost/jatt-webtop:v1\n'
+  elif [[ $image == *:latest ]]; then
     printf 'WORK_JATT_PULL_POLICY=always\n'
   fi
 }
@@ -32,6 +34,19 @@ write_device_defaults() {
     printf 'WEBTOP_DRM_DEVICE=/dev/dri:/dev/dri\n'
     printf 'WEBTOP_SOFTWARE_RENDERING=0\n'
   fi
+}
+
+# Explicit dashboard launches can start the sibling while Devsy prepares the
+# primary container. Both commands use the same guest checkout and project.
+start_desktop() {
+  [[ ${WORK_JATT_OPEN_WEBTOP:-} == 1 ]] || return 0
+  local engine=docker
+  if [[ $socket == /run/podman/podman.sock ]]; then
+    engine=/usr/local/bin/devsy-podman
+  fi
+  "$engine" compose --env-file "$profile/.env" -f "$profile/compose.yaml" \
+    -f "$profile/compose.extensions.yaml" -f "$checkout/.devcontainer/compose.yaml" \
+    up -d --no-deps webtop
 }
 
 if [[ -e $profile/.env ]]; then
@@ -50,6 +65,7 @@ if [[ -e $profile/.env ]]; then
       printf '\nWORK_JATT_SOCKET=%s\n' "$socket" >> "$settings"
     fi
     if [[ -n $image ]]; then
+      sed -i '/^WEBTOP_IMAGE=localhost\/jatt-webtop:v1$/d' "$settings"
       sed -i -E '/^[[:space:]]*WORK_JATT_(IMAGE|PULL_POLICY)[[:space:]]*=/d' "$settings"
       write_image_settings >> "$settings"
     fi
@@ -59,6 +75,7 @@ if [[ -e $profile/.env ]]; then
     fi
     mv -- "$settings" "$profile/.env"
   fi
+  start_desktop
   exit 0
 fi
 {
@@ -87,3 +104,4 @@ fi
 } > "$settings"
 # Publish once without overwriting operator settings if two launchers race.
 ln "$settings" "$profile/.env" 2>/dev/null || [[ -e $profile/.env ]]
+start_desktop

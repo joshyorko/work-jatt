@@ -24,7 +24,10 @@ fi
 systemctl stop systemd-random-seed.service
 cloud-init clean --logs --machine-id --seed
 rm -rf /root/.ssh /home/*/.ssh /etc/ssh/ssh_host_* /var/lib/cloud/instances /var/lib/cloud/instance
-rm -rf /var/lib/docker /var/lib/containerd /var/lib/containers/storage /etc/docker/key.json
+# This fresh builder contains only anonymous, preloaded images and no containers.
+# Preserve the content store, but regenerate daemon and network identities on boot.
+rm -rf /var/lib/docker/engine-id /etc/docker/key.json /var/lib/docker/network /var/lib/docker/buildkit
+rm -f /var/lib/containerd/io.containerd.grpc.v1.introspection/uuid
 rm -f /var/lib/systemd/random-seed /var/lib/dbus/machine-id /var/lib/NetworkManager/{secret_key,*.lease} /var/lib/dhcp/*.leases
 rm -f /var/lib/systemd/credential.secret /root/.bash_history /home/*/.bash_history
 rm -f /etc/hostname /etc/machine-id

@@ -68,7 +68,7 @@ def image_options(context, runtime):
     if "HARVESTER_IMAGE_PIN" not in provider["config"]["options"]:
         raise ValueError("The Harvester provider does not support pinned images")
     print(f"Verified Harvester image {pin['name']}", flush=True)
-    return [
+    options = [
         f"HARVESTER_IMAGE_PIN=default/{pin['name']}",
         "HARVESTER_CLOUD_INIT_PROFILE=",
         f"HARVESTER_CONTAINER_RUNTIME={runtime}",
@@ -77,6 +77,7 @@ def image_options(context, runtime):
         "HARVESTER_SSH_MODE=managed", "HARVESTER_SSH_FLAGS=",
         "HARVESTER_SSH_KEY_PATH=", "HARVESTER_SSH_PUBLIC_KEY=",
     ]
+    return options, pin.get("cache") == "v1"
 
 
 def identity(workspace):
@@ -139,7 +140,7 @@ def main(argv=None, monitor=None):
         live = workspaces(context)
         if args.action == "launch":
             runtime = args.runtime or "docker"
-            options = image_options(context, runtime)
+            options, cached = image_options(context, runtime)
             socket = "/run/podman/podman.sock" if runtime == "podman" else "/var/run/docker.sock"
             source = repository
             if args.branch:
@@ -162,7 +163,9 @@ def main(argv=None, monitor=None):
                        "--init-env", "WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", "--log-level", "info", "--log-format", "text"]
             for option in options:
                 command += ["--provider-option", option]
-            if args.profile == "work":
+            if cached:
+                command += ["--init-env", f"WORK_JATT_IMAGE=localhost/jatt-{args.profile}:v1"]
+            elif args.profile == "work":
                 command += ["--init-env", "WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest"]
             print(f"Starting {workspace_id} ({runtime}) in Devsy context {context}", flush=True)
             def remember():
@@ -175,7 +178,7 @@ def main(argv=None, monitor=None):
                 return False
 
             if monitor:
-                monitor(context, command, workspace_id, remember)
+                return monitor(context, command, workspace_id, remember)
             else:
                 try:
                     devsy(context, *command)

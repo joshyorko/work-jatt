@@ -220,7 +220,8 @@ gh() { return 0; }
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not configured", result.stdout)
-        self.assertIn("Run: review owner/repo", result.stdout)
+        self.assertIn("Workspace check complete.", result.stdout)
+        self.assertNotIn("Run: review", result.stdout)
         self.assertNotIn("Headroom headers: configured", result.stdout)
 
     def test_runtime_passes_without_review_source_checkout(self):

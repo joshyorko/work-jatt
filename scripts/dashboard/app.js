@@ -30,14 +30,15 @@ function machineCard(machine, busy) {
     b.onclick = click;
     buttons.append(b);
   }
-  if (port) {
-    const link = node("a", "Open Webtop");
-    link.href = "http://127.0.0.1:" + port + "/";
+  function serviceLink(label, localPort) {
+    const link = node("a", label);
+    link.href = "http://127.0.0.1:" + localPort + "/";
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     buttons.append(link);
   }
-  button(port ? "Reconnect" : "Start Webtop", () => send({action:"webtop", profile, id}));
+  if (port) serviceLink("Open Webtop", port);
+  else button("Open Webtop", () => send({action:"webtop", profile, id}));
   const tasks = node("div", "", "tasks");
   function task(action, label, verb, running) {
     const info = machine.tasks?.[action];
@@ -62,7 +63,10 @@ function machineCard(machine, busy) {
     line.append(report);
     tasks.append(line);
   }
-  task("install-t3", "T3 nightly", "Install & start", "Installing");
+  if (machine.t3) {
+    serviceLink("Open T3", machine.t3);
+    button("Create pairing token", () => send({action:"pair", profile, id}));
+  } else task("install-t3", "T3 nightly", "Install & start", "Installing");
   task("environment", "Devsy environment", "Check", "Checking");
   task("diagnose", "Diagnostics", "Run", "Running");
   button("Delete", () => {
@@ -183,6 +187,15 @@ function draw() {
         errors?.includes(profile) ? "Couldn’t check machines. Verify the Devsy connection." : "No " + profile + " machines."));
     }
   }
+  // Only the tab that requested the desktop should navigate. Back returns to JATT.
+  if (openAfter && state.job && state.job.start !== openAfter.previous && !state.job.busy) {
+    const request = openAfter;
+    openAfter = null;
+    if (job?.action === request.action && profile === request.profile &&
+        !job.error && Number.isInteger(job.port) && job.port > 0 && job.port < 65536) {
+      location.assign("http://127.0.0.1:" + job.port + "/");
+    }
+  }
 }
 async function refresh() {
   try {
@@ -218,11 +231,21 @@ async function send(data) {
       return explain("That VM image isn’t ready. Select it above and click Prebuild.");
     }
   }
+  const open = data.action === "webtop" || data.webtop;
+  const previous = state.job?.start;
   pending = true;
   draw();
   try {
     const res = await fetch("/action", {method:"POST", headers:{"Content-Type":"application/json","X-JATT-Token":state.token}, body:JSON.stringify(data)});
     if (!res.ok) throw Error();
+    if (open) openAfter = {previous, profile:data.profile, action:data.action};
+    if (data.action === "pair") {
+      el("pair-token").value = (await res.json()).token;
+      el("pair-token").type = "password";
+      el("copy-token").textContent = "Copy token";
+      el("pairing").showModal();
+      setTimeout(() => el("pairing").close(), 300000);
+    }
   } catch {
     explain("Request declined. Check the current task and try again.");
   } finally {
@@ -266,7 +289,20 @@ el("reset").onclick = () => {
 };
 el("launch").onsubmit = e => {
   e.preventDefault();
-  send({action:"launch", ...Object.fromEntries(new FormData(e.target)), headless:!el("editor").checked});
+  send({action:"launch", ...Object.fromEntries(new FormData(e.target)), headless:!el("editor").checked,
+        webtop:el("desktop").checked});
+};
+let openAfter;
+el("close-token").onclick = () => el("pairing").close();
+el("pairing").onclose = () => { el("pair-token").value = ""; };
+el("copy-token").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el("pair-token").value);
+    el("copy-token").textContent = "Copied";
+  } catch {
+    el("pair-token").type = "text";
+    el("pair-token").select();
+  }
 };
 el("build").onclick = () => send({action:"build", targets:selectedBuilds()});
 el("typed").oninput = () => { el("destroy").disabled = el("typed").value !== selected.id; };

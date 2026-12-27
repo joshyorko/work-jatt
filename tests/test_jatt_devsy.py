@@ -61,6 +61,8 @@ class LauncherTests(unittest.TestCase):
         target = "rocky" if runtime == "podman" else "ubuntu"
         base = json.loads((ROOT / "scripts/images/bases.json").read_text())[target]
         pin = {"name": "test-" + target, "base": base}
+        if interactive:
+            pin["cache"] = "v1"
         selected = Mock(return_value=pin)
         live = Mock(side_effect=[[], *([[workspace]] * 5), []])
         with patch.dict(os.environ, XDG_STATE_HOME=tmp), patch.dict(
@@ -75,7 +77,9 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--ide-launch") + 1], "auto")
             self.assertIn("HARVESTER_STORAGE_CLASS=longhorn-1", cmd)
             self.assertIn("WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", cmd)
-            self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd, context == "work")
+            self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd,
+                             context == "work" and not interactive)
+            self.assertEqual(f"WORK_JATT_IMAGE=localhost/jatt-{args[1]}:v1" in cmd, interactive)
             selected.assert_called_once_with(target)
             cluster.return_value.image.assert_called_once_with(pin)
             self.assertIn(f"HARVESTER_IMAGE_PIN=default/{pin['name']}", cmd)

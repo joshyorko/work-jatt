@@ -1,6 +1,6 @@
 {
     "$schema": "../.vscode/devsy-devcontainer.schema.json",
-    "name": "Room of Requirement - Review Lab",
+    "name": "Room of Requirement - Personal JATT",
     "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/webtop/initialize.sh", "${localWorkspaceFolder}"],
     "dockerComposeFile": ["webtop/compose.yaml", "webtop/compose.extensions.yaml", "compose.yaml"],
     "service": "work-jatt",

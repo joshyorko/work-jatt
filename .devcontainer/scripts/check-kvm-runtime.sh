@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Advisory: keep the IDE and Review's automatic Apptainer fallback available.
 # Device permissions and runtime registration do not prove that a VM can boot.
 printf '\n=== KVM / krun availability ===\n'
-printf 'Review runtime preference: %s (auto, krun, or apptainer)\n' "${REVIEW_RUNTIME:-auto}"
 if [ ! -c /dev/kvm ]; then
   echo 'WARNING: /dev/kvm is missing or is not a character device. Verify host KVM/nested virtualization and rebuild with the Compose /dev/kvm device mapping.'
 elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
@@ -25,5 +23,5 @@ else
   echo 'WARNING: krun is unavailable. Rebuild the Wolfi image with crun +LIBKRUN, /usr/bin/krun, and the Podman krun runtime registration.'
 fi
 
-echo 'VM launch remains unverified by startup checks. After rebuilding, test Podman/krun and Review with LUNA_FACTORY_ENABLED=1.'
+echo 'VM launch remains unverified by startup checks. After rebuilding, test Podman/krun.'
 echo 'If device access passes but VM launch fails, inspect rootless supplementary-group retention, host cgroup device policy, and nested KVM support.'

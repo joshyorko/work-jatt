@@ -17,7 +17,7 @@ if /bin/bash "${SCRIPT_DIR}/check-review-runtime.sh"; then
   /bin/bash "${SCRIPT_DIR}/stage-work-jatt-extension.sh"
   /bin/bash "${SCRIPT_DIR}/stage-automation-vscode.sh"
   python3 "${SCRIPT_DIR}/stage-headroom-extension.py"
-  echo 'Review runtime is ready.'
+  echo 'Workspace runtime is ready.'
   exit 0
 else
   check_status="$?"
@@ -28,6 +28,6 @@ if [ "${check_status}" -eq 2 ]; then
   exit "${check_status}"
 fi
 
-echo 'Review runtime is incomplete; running bootstrap.'
-/bin/bash "${SCRIPT_DIR}/bootstrap-review.sh"
+echo 'Workspace runtime is incomplete; running bootstrap.'
+/bin/bash "${SCRIPT_DIR}/bootstrap-review.sh" --repair
 /bin/bash "${SCRIPT_DIR}/check-review-runtime.sh"

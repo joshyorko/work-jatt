@@ -13,14 +13,22 @@ prints the loopback address. Running JATT again reuses the existing server.
    Previous exports remain available for rollback.
 2. Choose **Work** or **Personal** at the top. Machines and tasks follow
    the selected context. Choose Ubuntu with Docker or Rocky 10.2 with
-   Podman and click **Launch**. The editor checkbox is optional.
-3. On a running machine, click **Start Webtop**, then **Open Webtop**.
+   Podman and click **Launch**. The editor and Webtop checkboxes are independent.
+   **Open Webtop on launch** starts the desktop during workspace setup.
+   The requesting tab navigates to the forwarded desktop once connected.
+   Use Back to return to JATT.
+3. For an on-demand desktop, click **Open Webtop** on a running machine.
    Devsy forwards the desktop to a private local port. Reconnect reuses a
    healthy tunnel. Keep the JATT terminal running while using that connection.
 4. **Check** compares attached Devsy environment and secret names with
    exported names in the workspace. It does not display or compare values.
    **Install & start** runs the checkout's T3 service task inside the VM.
    It defaults to nightly on fresh installs and keeps an existing CLI.
+   A connected service shows **Open T3** instead. Choose **Create pairing token**
+   only when adding a client. The one-use token is valid for five minutes.
+   Reopening the JATT dashboard restores local forwards for running services
+   on verified machines. Neither service needs VS Code. Closing a tab keeps
+   the dashboard running. Stopping its terminal closes the local forwards.
 
 Closing a browser tab never deletes a machine. Use **Delete** on the
 matching row and type the full workspace ID. Stale or unverified records
@@ -180,19 +188,9 @@ script moves Codex and Claude Code to the new RCC plugin.
 
 ## Josh Room extension
 
-This repository runs in a dev container. The lifecycle hooks in
-[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) install the
-Review tooling after the container is created, verify or repair the runtime each
-time the container starts, and stage Josh Room before Devsy configures the IDE.
-Devsy then installs the staged VSIX through its VS Code customization lifecycle.
-
-The post-create hook delegates to named scripts in
-[.devcontainer/scripts](.devcontainer/scripts), which install the Review
-dependencies and the Homebrew Review package, build `fuse2fs` when it is
-missing, and verify the runtime. The post-start hook runs
-[.devcontainer/scripts/ensure-review-runtime.sh](.devcontainer/scripts/ensure-review-runtime.sh),
-which verifies the runtime and reruns the bootstrap only when required state is
-missing. The bootstrap also runs
+The Personal workspace uses prebuilt tools when available. The post-start
+hook verifies the runtime, applies user configuration and stages VS Code
+extensions. For example,
 [.devcontainer/scripts/stage-josh-room.sh](.devcontainer/scripts/stage-josh-room.sh),
 which downloads the pinned Josh Room VSIX from its GitHub release, verifies its
 SHA-256 checksum, and stores it at
@@ -214,24 +212,11 @@ Staging uses the current user's `~/.cache/josh-room`; set
 
 The bootstrap invokes each setup script through `/bin/bash`, so the lifecycle
 does not depend on executable bits being preserved by the workspace checkout.
-The runtime setup installs `gh`, `apptainer`, `squashfuse`, `gocryptfs`, `yq`, and Python 3, and
-the final check reports a clear error if a required command is still missing.
-The stable Review package is installed or upgraded from the
-`joshyorko/tools/review` Homebrew formula.
-Run `review owner/repo` with an explicit GitHub repository scope, or
-`review org:your-org` for an organization. No Review source checkout is required.
-Review inherits the shared OMP configuration and configures the Headroom provider
-through `configure-headroom.sh`. The bootstrap also installs Codex using
-[OpenAI's standalone installer](https://learn.chatgpt.com/docs/codex/cli),
-noninteractively, into the persistent home volume. Startup verifies the managed
-binary and launcher, so a preinstalled Homebrew or npm Codex does not satisfy
-that check. New IDE terminals prefer `~/.local/bin`.
-
-Bootstrap does not create or update a Review source checkout. Existing
-`~/src/review` directories and user data are left untouched.
-The Homebrew prefix remains part of the image rather than
-the persistent `/home/vscode` volume, so a container rebuild may reinstall
-Homebrew packages.
+The default tools are gh, yq, Python, Codex and Claude Code. Review,
+Apptainer and their helpers are no longer part of the default setup.
+New workspace images contain public CLI binaries. Existing user installations
+take precedence and credentials stay in the individual workspace.
+The fallback bootstrap uses the official standalone installer for Codex.
 
 Josh Room is not on the Visual Studio Marketplace, so the
 extension is staged locally rather than referenced by a Marketplace ID. To
@@ -341,24 +326,13 @@ prompt remain available for automation. If no token is available during
 bootstrap, the IDE still starts so VS Code can ask for it after connecting.
 Runtime checks report configuration only, not an authenticated request.
 
-## Review runtime and KVM
+## Personal KVM
 
-Set `containerEnv.REVIEW_RUNTIME` in `.devcontainer/devcontainer.json` to
-`auto` (the default), `krun`, or `apptainer`, then recreate the devcontainer
-when applying configuration changes. `auto` prefers Podman/krun and retains
-Review's Apptainer fallback. An explicit `review --runtime ...` flag overrides
-this preference. No Review wrapper or replacement package is installed.
+The Personal Compose service remains privileged and maps the guest's
+`/dev/kvm`. The guest must provide nested virtualization and allow access.
+The Work Compose service does not add a KVM request.
 
-Work-Jatt requests `runArgs: ["--device=/dev/kvm"]` alongside its existing
-privileged mode. Devsy v1.24.0's Docker driver passes these arguments to the
-container runtime in
-[`addRunArgs`](https://github.com/devsy-org/devsy/blob/v1.24.0/pkg/driver/docker/runargs.go#L143).
-This applies to the Docker driver, not every Devsy provider. The Linux host
-must provide a working KVM character device and allow the launching container
-runtime to access it. If you choose an Apptainer-only host without `/dev/kvm`,
-also remove the device run argument so Docker can create the container.
-
-The Wolfi image's KVM setup must be published before rebuilding Work-Jatt.
+The Personal workspace uses Wolfi.
 Its entrypoint registers the **actual device GID** in the container account
 database and adds `vscode` to that group. This is necessary because Devsy's
 [SSH identity setup](https://github.com/devsy-org/devsy/blob/v1.24.0/pkg/ssh/server/exec_identity_unix.go#L207)
@@ -368,29 +342,13 @@ groups through rootless crun/krun using the documented
 [`run.oci.keep_original_groups` annotation](https://github.com/containers/crun/blob/main/crun.1.md#runocikeep_original_groups1).
 Device ownership and modes on the host are never changed.
 
-Bootstrap and each startup report character-device read/write access and
-Podman's krun registration. These are advisory diagnostics, so the IDE and
-automatic fallback remain available. They do not prove VM execution. Neither
-a fresh image build nor real KVM operation has been validated for this change.
-After the updated Wolfi image is published, rebuild through your existing
-Devsy workspace on its host without deleting volumes, then reconnect and run:
+The startup diagnostic checks device access and krun registration. To
+exercise the runtime inside the Personal workspace, run:
 
-```bash
-id
-ls -ln /dev/kvm
-test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm
-podman info --runtime=krun --format '{{.Host.OCIRuntime.Name}}'
+```sh
+bash .devcontainer/scripts/check-kvm-runtime.sh
 podman run --rm --network=none --runtime=krun docker.io/library/alpine:3.22 /bin/echo krun-ok
-podman pull ghcr.io/joshyorko/review:stable
-LUNA_FACTORY_ENABLED=1 review factory-verifier-probe krun ghcr.io/joshyorko/review:stable
-LUNA_FACTORY_ENABLED=1 review --runtime krun joshyorko/review
-bash .devcontainer/scripts/check-review-runtime.sh
 ```
-
-Confirm Review reports `runtime=krun` and the packaged Factory verifier returns
-an available receipt. If permissions pass but launch fails, check the runtime's
-supplementary groups, cgroup device policy, and host nested KVM support. Existing
-persistent home data and tool settings must remain in place during recreation.
 
 ## T3 workspace extension
 
