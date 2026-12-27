@@ -4,7 +4,7 @@
 
 The default devcontainer starts only `work-jatt`. From inside it, select
 **Tasks: Run Task** in the Command Palette and choose **Omarchy: Build and start
-Webtop**. The task uses the mounted host Docker socket to start `webtop` in the
+Webtop**. The task uses the mounted runtime socket to start `webtop` in the
 same Compose project. It pulls the configured Webtop image if it is missing.
 Both services mount the checkout at `/workspaces/work-jatt`. The desktop also
 mounts `extensions/` live and stores its state in a separate `/config` volume.
@@ -13,13 +13,19 @@ Create or rebuild the workspace using the default devcontainer configuration.
 Its host-side `initializeCommand` prepares the private Webtop `.env`, including
 VKMS selection when available. After the task starts Webtop, open
 `webtop:3000` in the VS Code Ports panel.
-The desktop is also published on the Docker host's loopback ports below.
+The desktop is also published on the guest's loopback ports. JATT launches
+request dynamic ports. Use the guest's Compose `port webtop 3000` command to
+find the assigned HTTP port for an SSH tunnel.
 
-For Harvester, select `default/ubuntu-docker-webtop-v1` when creating the VM.
+The Docker launch uses the configured Harvester template. For Rocky 10, pass
+`--init-env WORK_JATT_SOCKET=/run/podman/podman.sock` with the Podman VM
+configuration. The initializer records the guest path in the profile's
+`.env`. Both runtimes expose `/var/run/docker.sock` only in the primary
+container. The sibling mounts the guest checkout recorded in that same file.
 The Webtop service can start without `/dev/dri` for headless prebuilds. An
 interactive Omarchy desktop still needs a usable DRM device. The initializer
 enables DRM passthrough when the host provides it. Work-JATT needs `/dev/kvm`. Omarchy now
-starts on the VM's Docker daemon, rather than the daemon inside Work-JATT.
+starts on the VM's container runtime.
 Rebuilding an existing image-based workspace is required to adopt this layout;
 starting its old container does not convert it. Back up any uncommitted work
 and private home configuration before replacing the workspace. Do not delete

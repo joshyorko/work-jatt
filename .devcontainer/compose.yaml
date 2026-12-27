@@ -4,6 +4,9 @@ services:
   work-jatt:
     image: ${WORK_JATT_IMAGE:-ghcr.io/joshyorko/room-of-requirement:wolfi-systemd}
     pull_policy: ${WORK_JATT_PULL_POLICY:-missing}
+    # Mount /run before the socket. Otherwise systemd can hide the bind with its own tmpfs.
+    tmpfs:
+      - /run:mode=755
     privileged: true
     devices:
       - /dev/kvm:/dev/kvm
@@ -19,7 +22,13 @@ services:
       WORK_JATT_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
     volumes:
       - type: bind
-        source: /var/run/docker.sock
+        source: ${WEBTOP_WORKSPACE_DIR:?Run the devcontainer initializeCommand first}/.devcontainer/guest-runtime.conf
+        target: /etc/systemd/system/ror-docker.service.d/guest-runtime.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${WORK_JATT_SOCKET:-/var/run/docker.sock}
         target: /var/run/docker.sock
         bind:
           create_host_path: false
