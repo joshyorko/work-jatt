@@ -31,13 +31,12 @@ class LauncherTests(unittest.TestCase):
 
     def test_buttons_and_safe_teardown(self):
         buttons = json.loads((ROOT / "t3.json").read_text())["scripts"]
-        self.assertEqual([b["command"] for b in buttons], [
-            "python3 scripts/jatt-devsy.py launch",
-            "python3 -Bu scripts/jatt_images.py",
-            "python3 scripts/jatt-devsy.py delete work",
-            "python3 scripts/jatt-devsy.py delete personal",
-        ])
-        self.assertFalse(any(b["runOnWorktreeCreate"] for b in buttons))
+        self.assertEqual(len(buttons), 1)
+        self.assertEqual(buttons[0]["name"], "JATT")
+        self.assertEqual(buttons[0]["command"], "python3 -B scripts/jatt_dashboard.py")
+        self.assertEqual(buttons[0]["previewUrl"], "http://127.0.0.1:18763/")
+        self.assertTrue(buttons[0]["autoOpenPreview"])
+        self.assertFalse({"runOnWorktreeCreate", "runOnSettle", "stopOnSettle"} & buttons[0].keys())
         for profile, context, owner, ide in (
             ("work", "work", "jyorko", "vscode"),
             ("personal", "default", "joshyorko", "vscode-insiders"),
@@ -63,7 +62,7 @@ class LauncherTests(unittest.TestCase):
         base = json.loads((ROOT / "scripts/images/bases.json").read_text())[target]
         pin = {"name": "test-" + target, "base": base}
         selected = Mock(return_value=pin)
-        live = Mock(side_effect=[[], [workspace], [workspace], [workspace], []])
+        live = Mock(side_effect=[[], *([[workspace]] * 5), []])
         with patch.dict(os.environ, XDG_STATE_HOME=tmp), patch.dict(
             main.__globals__, devsy=devsy, workspaces=live, Cluster=cluster, selected_image=selected
         ), patch("secrets.choice", return_value=workspace["id"]), patch(

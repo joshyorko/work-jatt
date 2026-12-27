@@ -2,28 +2,11 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
-      "name": "Launch JATT",
-      "command": "python3 scripts/jatt-devsy.py launch",
+      "name": "JATT",
+      "command": "python3 -B scripts/jatt_dashboard.py",
       "icon": "play",
-      "runOnWorktreeCreate": false
-    },
-    {
-      "name": "Prebuild JATT Images",
-      "command": "python3 -Bu scripts/jatt_images.py",
-      "icon": "build",
-      "runOnWorktreeCreate": false
-    },
-    {
-      "name": "Delete Work JATT Machine",
-      "command": "python3 scripts/jatt-devsy.py delete work",
-      "icon": "configure",
-      "runOnWorktreeCreate": false
-    },
-    {
-      "name": "Delete Personal JATT Machine",
-      "command": "python3 scripts/jatt-devsy.py delete personal",
-      "icon": "configure",
-      "runOnWorktreeCreate": false
+      "previewUrl": "http://127.0.0.1:18763/",
+      "autoOpenPreview": true
     }
   ]
 }

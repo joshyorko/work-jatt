@@ -45,7 +45,7 @@ def selected_image(target):
     path = image_state() / "current.json"
     pins = json.loads(path.read_text()) if path.exists() else {}
     if target not in pins:
-        raise ValueError(f"No {target} image selected. Run Prebuild JATT Images first.")
+        raise ValueError(f"No {target} image selected. Run Prebuild both in JATT first.")
     return pins[target]
 
 

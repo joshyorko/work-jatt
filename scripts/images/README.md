@@ -1,6 +1,6 @@
 # JATT Harvester images
 
-Choose **Prebuild JATT Images** in T3 or run the command below on Dakota
+Choose **JATT → Prebuild both** in T3 or run the command below on Dakota
 from the personal work-jatt root. Use Python 3, kubectl,
 OpenSSH and an Arc Reactor kubeconfig with access to images, storage classes,
 Longhorn, VMs and PVCs. The builder uses the existing management network

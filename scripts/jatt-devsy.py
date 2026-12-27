@@ -96,14 +96,31 @@ def save(path, value):
     temporary.replace(path)
 
 
-def main():
+def state_dir(profile):
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "jatt-devsy" / profile
+
+
+def verified(profile, selected, live):
+    context, repository = PROFILES[profile]
+    path = state_dir(profile) / f"{selected}.json"
+    record = json.loads(path.read_text())
+    matches = [w for w in live if w["id"] == selected]
+    if record.get("context") != context or "identity" not in record or len(matches) != 1:
+        raise ValueError("Missing verified launch identity; refusing operation")
+    current = identity(matches[0])
+    if current != record["identity"] or current["provider"] != "harvester" or current["repository"] != repository or current["autoDelete"] is not True:
+        raise ValueError("Workspace or machine identity changed; refusing operation")
+    return record
+
+
+def main(argv=None, monitor=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("launch", "delete"))
     parser.add_argument("profile", nargs="?", choices=PROFILES)
     parser.add_argument("--runtime", choices=("docker", "podman"))
     parser.add_argument("--branch", help="Launch a branch from the selected profile's repository")
     parser.add_argument("--headless", action="store_true", help="Skip opening the local IDE")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.action == "delete" and (not args.profile or args.runtime or args.branch or args.headless):
         parser.error("delete requires a profile and uses the saved identity only")
     if not args.profile:
@@ -115,7 +132,7 @@ def main():
         if not args.runtime:
             return
     context, repository = PROFILES[args.profile]
-    state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "jatt-devsy" / args.profile
+    state = state_dir(args.profile)
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (state / "operation.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -148,14 +165,22 @@ def main():
             if args.profile == "work":
                 command += ["--init-env", "WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest"]
             print(f"Starting {workspace_id} ({runtime}) in Devsy context {context}", flush=True)
-            try:
-                devsy(context, *command)
-            finally:
+            def remember():
                 matches = [w for w in workspaces(context) if w["id"] == workspace_id]
                 if len(matches) == 1:
                     record = identity(matches[0])
                     if record["provider"] == "harvester" and record["repository"] == repository and record["uid"] and record["machineId"] and record["autoDelete"] is True:
                         save(path, {"context": context, "runtime": runtime, "identity": record})
+                        return True
+                return False
+
+            if monitor:
+                monitor(context, command, workspace_id, remember)
+            else:
+                try:
+                    devsy(context, *command)
+                finally:
+                    remember()
             return
         records = sorted(state.glob("*.json"))
         if not records:
@@ -168,13 +193,7 @@ def main():
         paths = {p.stem: p for p in records}
         if selected not in paths:
             raise ValueError("That workspace is not tracked by this profile")
-        record = json.loads(paths[selected].read_text())
-        matches = [w for w in live if w["id"] == selected]
-        if record.get("context") != context or "identity" not in record or len(matches) != 1:
-            raise ValueError("Missing verified launch identity; refusing deletion")
-        current = identity(matches[0])
-        if current != record["identity"] or current["provider"] != "harvester" or current["repository"] != repository or current["autoDelete"] is not True:
-            raise ValueError("Workspace or machine identity changed; refusing deletion")
+        verified(args.profile, selected, workspaces(context))
         devsy(context, "workspace", "delete", selected, "--log-level", "info", "--log-format", "text")
         if any(w["id"] == selected for w in workspaces(context)):
             raise ValueError("Workspace remains registered; retaining launch record")
