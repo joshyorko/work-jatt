@@ -28,7 +28,7 @@ write_files:
       source /etc/os-release
       [[ $ID == rocky && $VERSION_ID == 10.* && $(uname -m) == x86_64 ]]
       modprobe vkms
-      dnf -y install podman qemu-guest-agent curl
+      dnf -y install podman qemu-guest-agent curl git-core
       systemctl enable --now qemu-guest-agent podman.socket
       export DOCKER_HOST=unix:///run/podman/podman.sock
       curl -fsSL --retry 3 https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64 -o /run/jatt-compose

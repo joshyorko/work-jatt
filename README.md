@@ -16,6 +16,12 @@ The launcher resolves that name to its unique catalog ID. Keep the Docker
 settings in place. Rocky supplies its own managed SSH key and user data only
 for the new machine.
 
+Each launch requests `HARVESTER_STORAGE_CLASS=longhorn-1`. Harvester provider
+1.4.0 uses this option for the writable disk of an ISO boot. QCOW2 root
+disks use the image's own `lh-…` class to supply the backing image. On a
+single node, use images configured for one replica and verify the bound
+Longhorn volume's `spec.numberOfReplicas` and `status.robustness`.
+
 ```sh
 python3 scripts/jatt-devsy.py launch work --runtime podman
 python3 scripts/jatt-devsy.py launch personal --runtime podman

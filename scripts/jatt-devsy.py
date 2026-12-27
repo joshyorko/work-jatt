@@ -106,6 +106,7 @@ def main():
             path = state / f"{workspace_id}.json"
             save(path, {"id": workspace_id, "context": context, "pending": True})
             command = ["workspace", "up", source, "--provider", "harvester", "--id", workspace_id,
+                       "--provider-option", "HARVESTER_STORAGE_CLASS=longhorn-1",
                        "--ide", "vscode" if args.profile == "work" else "vscode-insiders",
                        "--ide-launch", "headless" if args.headless else "auto",
                        "--init-env", f"WORK_JATT_SOCKET={socket}",

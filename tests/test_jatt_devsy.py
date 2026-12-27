@@ -44,6 +44,7 @@ class LauncherTests(unittest.TestCase):
             cmd = devsy.call_args.args
             self.assertEqual(cmd[:4], (context, "workspace", "up", repo))
             self.assertEqual(cmd[cmd.index("--ide") + 1], ide)
+            self.assertIn("HARVESTER_STORAGE_CLASS=longhorn-1", cmd)
             self.assertIn("WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", cmd)
             self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd, context == "work")
             if runtime == "podman":
@@ -54,7 +55,7 @@ class LauncherTests(unittest.TestCase):
                 self.assertIn("HARVESTER_CONTAINER_RUNTIME=podman", cmd)
                 self.assertIn("WORK_JATT_SOCKET=/run/podman/podman.sock", cmd)
             else:
-                self.assertNotIn("--provider-option", cmd)
+                self.assertEqual(cmd.count("--provider-option"), 1)
                 self.assertIn("WORK_JATT_SOCKET=/var/run/docker.sock", cmd)
             devsy.reset_mock()
             with patch("sys.argv", ["jatt", "delete", args[1]]), patch("builtins.input", return_value=workspace["id"]):
