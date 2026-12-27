@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build JATT's two Harvester images sequentially from pinned clean imports."""
+"""Build selected JATT Harvester images sequentially from pinned clean imports."""
 import argparse
 import fcntl
 from datetime import datetime, timezone
@@ -20,6 +20,32 @@ SC = "longhorn-1"
 NS = "default"
 IMAGES = "virtualmachineimages.harvesterhci.io"
 LONGHORN = "longhorn-system"
+DEFAULT_CONFIG = "~/.kube/harvester-arc-reactor-rancher.yaml"
+DEFAULT_CONTEXT = "arc-reactor"
+
+# Registry order is the build order. Each recipe needs a matching base pin
+# and provisioning script. Only registered recipes can run from the dashboard.
+RECIPES = {
+    "rocky": {"title": "Rocky 10.2 · Podman", "prefix": "rocky-10-2-podman"},
+    "ubuntu": {"title": "Ubuntu · Docker", "prefix": "stonking-docker"},
+}
+
+
+def build_options(cluster):
+    """Check the builder's actual inputs without starting a VM."""
+    bases = json.loads((INPUTS / "bases.json").read_text())
+    options = []
+    for name, recipe in RECIPES.items():
+        reason = ""
+        if name not in bases or not (INPUTS / f"{name}.sh").is_file():
+            reason = "Missing recipe or base pin"
+        else:
+            try:
+                cluster.image(bases[name])
+            except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError):
+                reason = "Cannot verify the base image or its storage"
+        options.append({"id": name, "title": recipe["title"], "reason": reason})
+    return options
 
 
 def image_state():
@@ -45,7 +71,7 @@ def selected_image(target):
     path = image_state() / "current.json"
     pins = json.loads(path.read_text()) if path.exists() else {}
     if target not in pins:
-        raise ValueError(f"No {target} image selected. Run Prebuild both in JATT first.")
+        raise ValueError(f"No {target} image selected. Prebuild {target} in JATT first.")
     return pins[target]
 
 
@@ -69,7 +95,7 @@ def require(condition, message):
 
 
 class Cluster:
-    def __init__(self, kubeconfig, context):
+    def __init__(self, kubeconfig=DEFAULT_CONFIG, context=DEFAULT_CONTEXT):
         self.kubeconfig = str(Path(kubeconfig).expanduser())
         self.context = context
         self.command = ["kubectl", "--kubeconfig", self.kubeconfig, "--context", context]
@@ -171,7 +197,7 @@ def build(cluster, target, output):
     timestamp = datetime.now(timezone.utc)
     suffix = timestamp.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
     name = "jatt-build-" + suffix
-    prefix = "rocky-10-2-podman" if target == "rocky" else "stonking-docker"
+    prefix = RECIPES[target]["prefix"]
     image_name = f"jatt-{prefix}-webtop-{suffix}"
     print(f"Building {image_name} from {base.ref} using {name}", flush=True)
     plan = baker.BakePlan(
@@ -244,19 +270,28 @@ def build(cluster, target, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=("both", "rocky", "ubuntu"), nargs="?", default="both")
+    parser.add_argument("targets", nargs="*", metavar="IMAGE",
+                        help=f"One or more of {', '.join(RECIPES)}. Default: all (alias: both)")
     parser.add_argument("--output", type=Path, default=image_state() / "builds")
     parser.add_argument("--no-activate", action="store_true", help="Record candidates without selecting them")
-    parser.add_argument("--kubeconfig", default="~/.kube/harvester-arc-reactor-rancher.yaml")
-    parser.add_argument("--context", default="arc-reactor")
+    parser.add_argument("--kubeconfig", default=DEFAULT_CONFIG)
+    parser.add_argument("--context", default=DEFAULT_CONTEXT)
     args = parser.parse_args()
+    requested = args.targets or list(RECIPES)
+    if requested == ["both"]:
+        requested = ["rocky", "ubuntu"]
+    if len(set(requested)) != len(requested) or not set(requested) <= RECIPES.keys():
+        parser.error("Choose each registered image at most once")
+    targets = [name for name in RECIPES if name in requested]
     args.output.mkdir(parents=True, exist_ok=True)
     image_state().mkdir(mode=0o700, parents=True, exist_ok=True)
     cluster = Cluster(args.kubeconfig, args.context)
-    targets = ("rocky", "ubuntu") if args.target == "both" else (args.target,)
     with (image_state().parent / "image-build.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        records = {target: build(cluster, target, args.output) for target in targets}
+        records = {}
+        for target in targets:
+            print(f"JATT target={target}", flush=True)
+            records[target] = build(cluster, target, args.output)
         if not args.no_activate:
             activate(records)
 

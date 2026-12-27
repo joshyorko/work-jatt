@@ -82,6 +82,27 @@ class BakeTests(unittest.TestCase):
                 images.main()
             self.assertEqual(images.selected_image("rocky")["name"], "old")
 
+    def test_discovery_separates_unverified_base_from_available_recipe(self):
+        cluster = Mock()
+        cluster.image.side_effect = [RuntimeError("private details"), "ready"]
+        options = images.build_options(cluster)
+        self.assertEqual([r["id"] for r in options], ["rocky", "ubuntu"])
+        self.assertTrue(options[0]["reason"])
+        self.assertNotIn("private details", options[0]["reason"])
+        self.assertFalse(options[1]["reason"])
+
+    def test_each_single_build_preserves_other_image(self):
+        for target, other in (("rocky", "ubuntu"), ("ubuntu", "rocky")):
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(images.os.environ, XDG_STATE_HOME=tmp), patch.object(
+                images, "build", return_value={"name": "new"}
+            ) as build, patch.object(sys, "argv", ["bake", target]):
+                images.activate({other: {"name": "existing"}})
+                images.main()
+                build.assert_called_once()
+                self.assertEqual(build.call_args.args[1], target)
+                self.assertEqual(images.selected_image(target)["name"], "new")
+                self.assertEqual(images.selected_image(other)["name"], "existing")
+
     def test_instance_config_only_installs_managed_key(self):
         config = (images.INPUTS / "instance.yaml").read_text()
         self.assertEqual(config.count("{{HARVESTER_SSH_PUBLIC_KEY}}"), 1)

@@ -75,12 +75,37 @@ class DashboardTest(unittest.TestCase):
 
     def test_duplicate_submission_and_replay(self):
         token = self.server.app.token
+        self.server.app.inventory["recipes"] = [{"id": "ubuntu", "reason": ""}]
+        data = {"action": "build", "targets": ["ubuntu"]}
         with patch.object(dashboard.threading, "Thread") as thread:
             submit = self.server.app.submit
-            self.assertEqual(submit({"action": "build"}, token), 202)
-            self.assertEqual(submit({"action": "build"}, token), 403)
-            self.assertEqual(submit({"action": "build"}, self.server.app.token), 409)
+            self.assertEqual(submit(data, token), 202)
+            self.assertEqual(submit(data, token), 403)
+            self.assertEqual(submit(data, self.server.app.token), 409)
             thread.return_value.start.assert_called_once()
+
+    def test_build_requires_explicit_available_recipes(self):
+        app = self.server.app
+        app.inventory["recipes"] = [{"id": "rocky", "reason": "Missing base"}]
+        for targets in (None, [], "ubuntu", ["unknown"], ["--output"], ["rocky", "rocky"], [{}]):
+            self.assertEqual(app.submit({"action": "build", "targets": targets}, app.token), 400)
+        self.assertEqual(app.submit({"action": "build"}, app.token), 400)
+        self.assertEqual(app.submit({"action": "build", "targets": ["rocky"]}, app.token), 409)
+
+    def test_dashboard_runs_only_chosen_targets_in_recipe_order(self):
+        app = self.server.app
+        for targets in (["ubuntu"], ["rocky"], ["ubuntu", "rocky"]):
+            ordered = [name for name in dashboard.RECIPES if name in targets]
+            with self.subTest(targets=targets), patch.object(dashboard.subprocess, "Popen") as spawn:
+                proc = spawn.return_value.__enter__.return_value
+                proc.stdout = [line for name in ordered for line in
+                               (f"JATT target={name}\n", "  Export progress: 20% Importing\n")]
+                proc.wait.return_value = 0
+                app.job = {}
+                app.perform({"action": "build", "targets": targets})
+                self.assertEqual(spawn.call_args.args[0][3:], ordered)
+                self.assertEqual(app.job["current"], ordered[-1])
+                self.assertIn("Export 20%", app.job["message"])
 
     def test_environment_names_only(self):
         sources = [json.dumps([{"name": "ONE", "attached": True, "value": "never-return-this"},
