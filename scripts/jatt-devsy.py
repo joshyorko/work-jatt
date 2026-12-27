@@ -10,6 +10,8 @@ import secrets
 import subprocess
 import sys
 
+from jatt_images import Cluster, INPUTS, selected_image
+
 PROFILES = {
     "work": ("work", "https://github.com/jyorko/work-jatt"),
     "personal": ("default", "https://github.com/joshyorko/work-jatt"),
@@ -31,25 +33,47 @@ def workspaces(context):
     return result
 
 
-def rocky_options(context):
+def choose(title, choices):
+    print(f"\n{title}")
+    for i, (_, label) in enumerate(choices, 1):
+        print(f"  {i}  {label}")
+    while True:
+        try:
+            answer = input("Choose 1 or 2 (Enter cancels) > ").strip().lower()
+        except EOFError:
+            return None
+        if answer in ("", "q", "cancel"):
+            return None
+        for i, (key, label) in enumerate(choices, 1):
+            if answer in (str(i), key, label.split()[0].lower()):
+                return key
+        print("Please choose a listed option.")
+
+
+def image_options(context, runtime):
     provider = json.loads(devsy(context, "provider", "list", capture=True).stdout)["harvester"]
     version = provider["config"]["version"]
     match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", version)
     if not match or tuple(map(int, match.groups())) < (1, 4, 0):
         raise ValueError(f"Harvester provider 1.4.0 or newer required in {context} (found {version})")
-    catalog = provider["config"]["options"]["HARVESTER_IMAGE_CHOICE"]["enum"]
-    images = [item["value"] for item in catalog if item.get("displayName") == "rocky-10.2"]
-    if len(images) != 1:
-        raise ValueError(f"Expected one imported rocky-10.2 image in {context}'s Harvester catalog")
-    # 1.4.0 runs cloud-init status without sudo on the bundled profile.
-    # Rocky 10.2 denies access to /run/cloud-init/cloud.cfg even after success.
-    bootstrap = Path(__file__).resolve().with_name("rocky-10-webtop.yaml")
+    settings = provider["state"]["options"]
+    cluster = Cluster(settings["KUBECONFIG"]["value"], settings["HARVESTER_CONTEXT"]["value"])
+    target = "rocky" if runtime == "podman" else "ubuntu"
+    pin = selected_image(target)
+    if pin["base"] != json.loads((INPUTS / "bases.json").read_text())[target]:
+        raise ValueError(f"Incorrect base for {target}")
+    cluster.image(pin)
+    # Provider 1.4.0 uses the pin for VM creation. The UI's image choice enum
+    # can be older than a fresh export, so resolve the pin directly per launch.
+    if "HARVESTER_IMAGE_PIN" not in provider["config"]["options"]:
+        raise ValueError("The Harvester provider does not support pinned images")
+    print(f"Verified Harvester image {pin['name']}", flush=True)
     return [
-        f"HARVESTER_IMAGE_CHOICE={images[0]}",
+        f"HARVESTER_IMAGE_PIN=default/{pin['name']}",
         "HARVESTER_CLOUD_INIT_PROFILE=",
-        "HARVESTER_CONTAINER_RUNTIME=podman",
-        "HARVESTER_CLOUD_INIT_TEMPLATE=", "HARVESTER_USER_DATA=", f"HARVESTER_USER_DATA_FILE={bootstrap}",
-        "HARVESTER_SSH_USER=kdlocpanda",
+        f"HARVESTER_CONTAINER_RUNTIME={runtime}",
+        "HARVESTER_CLOUD_INIT_TEMPLATE=", "HARVESTER_USER_DATA=", f"HARVESTER_USER_DATA_FILE={INPUTS / 'instance.yaml'}",
+        "HARVESTER_SSH_USER=devsy",
         "HARVESTER_SSH_MODE=managed", "HARVESTER_SSH_FLAGS=",
         "HARVESTER_SSH_KEY_PATH=", "HARVESTER_SSH_PUBLIC_KEY=",
     ]
@@ -75,13 +99,21 @@ def save(path, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("launch", "delete"))
-    parser.add_argument("profile", choices=PROFILES)
+    parser.add_argument("profile", nargs="?", choices=PROFILES)
     parser.add_argument("--runtime", choices=("docker", "podman"))
     parser.add_argument("--branch", help="Launch a branch from the selected profile's repository")
     parser.add_argument("--headless", action="store_true", help="Skip opening the local IDE")
     args = parser.parse_args()
-    if args.action == "delete" and (args.runtime or args.branch or args.headless):
-        parser.error("delete uses the saved identity only")
+    if args.action == "delete" and (not args.profile or args.runtime or args.branch or args.headless):
+        parser.error("delete requires a profile and uses the saved identity only")
+    if not args.profile:
+        args.profile = choose("Launch JATT", [("work", "Work · VS Code"), ("personal", "Personal · VS Code Insiders")])
+        if not args.profile:
+            return
+        args.runtime = args.runtime or choose("VM and container runtime", [
+            ("docker", "Ubuntu Stonking + Docker"), ("podman", "Rocky 10.2 + Podman")])
+        if not args.runtime:
+            return
     context, repository = PROFILES[args.profile]
     state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "jatt-devsy" / args.profile
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -90,7 +122,7 @@ def main():
         live = workspaces(context)
         if args.action == "launch":
             runtime = args.runtime or "docker"
-            options = rocky_options(context) if runtime == "podman" else []
+            options = image_options(context, runtime)
             socket = "/run/podman/podman.sock" if runtime == "podman" else "/var/run/docker.sock"
             source = repository
             if args.branch:
@@ -154,6 +186,6 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.exit(130)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, KeyError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

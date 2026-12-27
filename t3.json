@@ -2,27 +2,15 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
-      "name": "Launch Work JATT",
-      "command": "python3 scripts/jatt-devsy.py launch work",
+      "name": "Launch JATT",
+      "command": "python3 scripts/jatt-devsy.py launch",
       "icon": "play",
       "runOnWorktreeCreate": false
     },
     {
-      "name": "Launch Personal JATT",
-      "command": "python3 scripts/jatt-devsy.py launch personal",
-      "icon": "play",
-      "runOnWorktreeCreate": false
-    },
-    {
-      "name": "Launch Work JATT (Rocky 10 Podman)",
-      "command": "python3 scripts/jatt-devsy.py launch work --runtime podman",
-      "icon": "play",
-      "runOnWorktreeCreate": false
-    },
-    {
-      "name": "Launch Personal JATT (Rocky 10 Podman)",
-      "command": "python3 scripts/jatt-devsy.py launch personal --runtime podman",
-      "icon": "play",
+      "name": "Prebuild JATT Images",
+      "command": "python3 -Bu scripts/jatt_images.py",
+      "icon": "build",
       "runOnWorktreeCreate": false
     },
     {
