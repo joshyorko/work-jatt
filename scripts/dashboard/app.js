@@ -314,8 +314,8 @@ for (const field of ["profile", "runtime"]) {
   const choice = sessionStorage.getItem(field);
   if (choice) el("launch").elements[field].value = choice;
 }
-document.onchange = event => {
-  if (el("confirm").open) el("confirm").close();
+document.querySelector("main").onchange = event => {
+  if (event.target.name === "profile" && el("confirm").open) el("confirm").close();
   if (event.target.matches(".editor-picker select")) {
     sessionStorage.setItem("jatt.ide." + el("launch").elements.profile.value, event.target.value);
   }
