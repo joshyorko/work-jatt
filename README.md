@@ -36,23 +36,31 @@ The sun or moon opens the armory with Mark 85, even with no machines running.
 Drag to rotate, use left and right to switch suits, or up and down to turn.
 **Deploy** cycles Pulse, Prism, Nova and unarmed.
 
-Choose **Fly** to take the selected suit over the waterfront. Hold **Space**
-or **Lift** to take off and release to hover. Aim for the blue rings. Each
-gate scores once. Use the on-screen controls or these keys.
+Choose **Fly** to explore Yorko Bay. Hold **Space** or **Lift** to leave
+the roof. Release the controls to hover. Tap a direction to nudge the suit
+or hold it to accelerate. Hold **C** to line up a rooftop landing, then hold
+**Q** to descend. Over water, the suit skims the surface.
 
 | Flight | Keys |
 | --- | --- |
 | Forward / back | W / S |
-| Bank left / right | A / D |
+| Strafe left / right | A / D |
 | Climb / descend | Space / Q |
 | Steer and pitch | Arrows or drag the view |
-| Face the course again | R or double-click the view |
+| Orbit without turning the suit | Right drag, or choose **Orbit** and drag |
+| Level the view and follow the suit | R or double-click the view |
+| Change camera distance | Scroll |
+| Fine control | Hold C |
 | Boost / brake | Shift / X |
 | Coast on momentum | Hold L |
+| Return to the launch roof | Home or **Tower** |
+| Show controls | H |
 
-Release forward thrust and hold **Q** for a flared landing. **Armory**
-returns to suit selection. The flight course and the machine flyouts use
-Ascent's local movement and reactor simulation.
+On touchscreens, steer by dragging the view. Use the left stick to move
+and hold **Fine** for small corrections. Choose **Start course** to race
+through ten gates. The clock starts at takeoff. **Armory** returns to suit
+selection. The harbor has its own flight controls. Machine flyouts and
+duels still use Ascent's movement and reactor simulation.
 
 Choose **Fight**, pick a rival with the arrows, then **Start fight**. Win
 two rounds against the computer. Use the on-screen buttons or these keys.
@@ -72,9 +80,12 @@ Chain three punches for an uppercut. A shot costs 22 energy and a beam
 costs 75. Guarding recovers energy. Leaving the tab pauses the match.
 Combat is local and has no access to machine actions.
 
-The rooftop uses a locally compressed [Shanghai Bund panorama by Greg Zaal](https://polyhaven.com/a/shanghai_bund)
-under [CC0](https://polyhaven.com/license). Three.js is served locally under
-its [MIT license](scripts/dashboard/three.LICENSE).
+The local [CC0 assets from Poly Haven](https://polyhaven.com/license) include
+[Shanghai Bund by Greg Zaal](https://polyhaven.com/a/shanghai_bund),
+[Belfast Sunset by Dimitrios Savva, Greg Zaal and Jarod Guest](https://polyhaven.com/a/belfast_sunset_puresky),
+[Rock Face 04 by Dimitrios Savva](https://polyhaven.com/a/rock_face_04) and
+[Aerial Asphalt 01 by Rob Tuytel](https://polyhaven.com/a/aerial_asphalt_01).
+Three.js is served locally under its [MIT license](scripts/dashboard/three.LICENSE).
 
 The optional 3D scenes use WebGL 2 and the private Ascent checkout at
 `~/.t3/projects/yorko-ascent` or `JATT_ASCENT_ROOT`. The dashboard verifies
@@ -95,11 +106,15 @@ the local checkout against the pinned hashes.
    Previous exports remain available for rollback.
 2. Choose **Work** or **Personal** at the top. Machines and tasks follow
    the selected context. Choose Ubuntu with Docker or Rocky 10.2 with
-   Podman and click **Launch**. The editor and Webtop checkboxes are independent.
+   Podman. Choose **VS Code** or **VS Code Insiders** under **IDE**.
+   Check **Open on launch** to open the editor, then click **Launch**.
+   Leave it unchecked to launch without opening an editor.
    **Open Webtop on launch** starts the desktop during workspace setup.
    The requesting tab navigates to the forwarded desktop once connected.
    Use Back to return to JATT.
-3. For an on-demand desktop, click **Open Webtop** on a running machine.
+3. To open a running workspace, choose the IDE on its machine card and
+   click **Open**. Each profile remembers the choice in this browser tab.
+   For an on-demand desktop, click **Open Webtop** on a running machine.
    Devsy forwards the desktop to a private local port. Reconnect reuses a
    healthy tunnel. Keep the JATT terminal running while using that connection.
 4. **Check** compares attached Devsy environment and secret names with
@@ -118,8 +133,11 @@ cannot authorize deletion.
 
 For a terminal menu, run `python3 scripts/jatt-devsy.py launch`. Enter a
 number or name at either prompt. Press Enter to cancel before creating a VM.
-Work uses the `work` context, `jyorko/work-jatt`, VS Code and the work prebuild.
-Personal uses `default`, `joshyorko/work-jatt`, VS Code Insiders and Wolfi with KVM.
+Work uses the `work` context, `jyorko/work-jatt` and the work prebuild.
+Personal uses `default`, `joshyorko/work-jatt` and Wolfi with KVM.
+Work defaults to VS Code. Personal defaults to VS Code Insiders.
+To override the editor for one terminal launch, pass `--ide vscode` or
+`--ide vscode-insiders`. Add `--headless` to keep the local editor closed.
 
 Use Devsy with `--provider-option` and `--log-format` (tested on 1.35.1).
 Configure Harvester 1.4.0 or newer in both contexts with a kubeconfig and

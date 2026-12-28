@@ -18,6 +18,17 @@ function node(tag, text, cls = "") {
   result.className = cls;
   return result;
 }
+function syncIDE(profile) {
+  const picker = el("ide");
+  if (!picker.options.length) {
+    for (const [id, label] of Object.entries(state.ides)) picker.add(new Option(label, id));
+  }
+  const saved = sessionStorage.getItem("jatt.ide." + profile);
+  const choice = Object.hasOwn(state.ides, saved) ? saved : state.ideDefaults[profile];
+  for (const select of document.querySelectorAll(".editor-picker select")) {
+    if (select.value !== choice) select.value = choice;
+  }
+}
 function machineCard(machine, busy) {
   const {id, profile, runtime, port} = machine;
   const card = node("div", "", "machine");
@@ -40,6 +51,23 @@ function machineCard(machine, busy) {
   if (port) serviceLink("Open Webtop", port);
   else button("Open Webtop", () => send({action:"webtop", profile, id}));
   const tasks = node("div", "", "tasks");
+  const taskBusy = Object.values(machine.tasks || {}).some(t => t.busy);
+  if (machine.state === "Running") {
+    const line = node("div", "", "task");
+    const label = node("label", "IDE", "editor-picker");
+    const picker = el("ide").cloneNode(true);
+    picker.removeAttribute("id");
+    picker.removeAttribute("name");
+    picker.value = el("ide").value;
+    picker.setAttribute("aria-label", "IDE for " + id);
+    label.append(picker);
+    const open = node("button", "Open");
+    open.setAttribute("aria-label", "Open selected IDE for " + id);
+    open.disabled = busy || taskBusy;
+    open.onclick = () => send({action:"open-ide", profile, id, ide:picker.value});
+    line.append(label, open);
+    tasks.append(line);
+  }
   function task(action, label, verb, running) {
     const info = machine.tasks?.[action];
     const line = node("div", "", "task");
@@ -82,7 +110,7 @@ function machineCard(machine, busy) {
     el("confirm").showModal();
     el("typed").focus();
   }, "danger");
-  if (Object.values(machine.tasks || {}).some(t => t.busy)) buttons.lastChild.disabled = true;
+  if (taskBusy) buttons.lastChild.disabled = true;
   card.append(row, node("small", (profile === "work" ? "Work" : "Personal") +
     (runtime === "docker" ? " · Ubuntu · Docker" : " · Rocky 10.2 · Podman")), buttons, tasks);
   return card;
@@ -158,7 +186,7 @@ function draw() {
   el("live").textContent = reconnecting ? "Reconnecting…" : loading ? "Checking…" :
     errors?.length ? "Check " + errors.join(", ") : "● Connected";
   el("live").classList.toggle("offline", reconnecting || !!errors?.length);
-  el("ide").textContent = profile === "work" ? "VS Code" : "VS Code Insiders";
+  syncIDE(profile);
   el("go").disabled = pending;
   el("build").classList.add("primary");
   const building = job?.action === "build" && job.busy;
@@ -241,7 +269,7 @@ async function send(data) {
   if (["launch", "build"].includes(data.action)) {
     if (state.loading) return explain("Checking Harvester. Try again in a moment.");
     if (state.job?.busy) {
-      const current = {launch:"Launching a workspace",build:"Building images",delete:"Deleting a machine",webtop:"Starting Webtop"};
+      const current = {launch:"Launching a workspace",build:"Building images",delete:"Deleting a machine",webtop:"Starting Webtop","open-ide":"Opening the editor"};
       return explain((current[state.job.action] || "Operation in progress") + ". Try again when it finishes.");
     }
     if (data.action === "launch" && !state.images[data.profile]?.[state.launchTargets[data.runtime]]) {
@@ -286,8 +314,11 @@ for (const field of ["profile", "runtime"]) {
   const choice = sessionStorage.getItem(field);
   if (choice) el("launch").elements[field].value = choice;
 }
-document.onchange = () => {
+document.onchange = event => {
   if (el("confirm").open) el("confirm").close();
+  if (event.target.matches(".editor-picker select")) {
+    sessionStorage.setItem("jatt.ide." + el("launch").elements.profile.value, event.target.value);
+  }
   for (const field of ["profile", "runtime"]) sessionStorage.setItem(field, el("launch").elements[field].value);
   draw();
 };

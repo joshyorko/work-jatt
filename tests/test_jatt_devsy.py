@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,26 @@ class LauncherTests(unittest.TestCase):
                 "builtins.input", side_effect=answers
             ), patch("sys.argv", ["jatt", "launch"]):
                 main()
+                scope["devsy"].assert_not_called()
+
+    def test_explicit_editor_preserves_profile_runtime_and_headless(self):
+        for profile, context, owner, ide in (
+            ("personal", "default", "joshyorko", "vscode"),
+            ("work", "work", "jyorko", "vscode-insiders"),
+        ):
+            for runtime in ("docker", "podman"):
+                for headless in (False, True):
+                    with self.subTest(profile=profile, runtime=runtime, headless=headless), tempfile.TemporaryDirectory() as tmp:
+                        args = ["launch", profile, "--runtime", runtime, "--ide", ide]
+                        if headless:
+                            args.append("--headless")
+                        self.exercise(tmp, args, context, owner, ide, runtime)
+
+    def test_invalid_editor_and_delete_editor_rejected_before_devsy(self):
+        for args in (["launch", "personal", "--ide", "other"], ["delete", "work", "--ide", "vscode"]):
+            with patch.dict(main.__globals__, devsy=Mock()) as scope, patch("sys.stderr", io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    main(args)
                 scope["devsy"].assert_not_called()
 
     def test_buttons_and_safe_teardown(self):
@@ -79,7 +100,7 @@ class LauncherTests(unittest.TestCase):
             cmd = devsy.call_args.args
             self.assertEqual(cmd[:4], (context, "workspace", "up", repo))
             self.assertEqual(cmd[cmd.index("--ide") + 1], ide)
-            self.assertEqual(cmd[cmd.index("--ide-launch") + 1], "auto")
+            self.assertEqual(cmd[cmd.index("--ide-launch") + 1], "headless" if "--headless" in args else "auto")
             self.assertIn("HARVESTER_STORAGE_CLASS=longhorn-1", cmd)
             self.assertIn("WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", cmd)
             self.assertEqual("WORK_JATT_IMAGE=ghcr.io/jyorko/work-jatt-prebuild:latest" in cmd,

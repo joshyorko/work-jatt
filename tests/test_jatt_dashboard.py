@@ -1,4 +1,5 @@
 import http.client
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import sys
@@ -33,7 +34,14 @@ class DashboardTest(unittest.TestCase):
 
     def test_open_status_reload_do_not_start_jobs(self):
         with patch.object(dashboard.subprocess, "Popen") as spawn:
-            for path in ("/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js", "/flight.js", "/pilot.js", "/forge.js", "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js", "/scene.js", "/style.css", "/status", "/", "/status"):
+            pages = (
+                "/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js",
+                "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
+                "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
+                "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
+                "/scene.js", "/style.css", "/status", "/", "/status",
+            )
+            for path in pages:
                 response = self.request(path)
                 self.assertEqual(response.status, 200)
                 response.read()
@@ -183,6 +191,77 @@ class DashboardTest(unittest.TestCase):
             self.assertFalse(dashboard.check_request(dict(data, webtop="1")))
             app.perform(dict(data, webtop=True))
             open_desktop.assert_called_once_with(("work", "mark-midas-12"), "work", started=True)
+
+    def test_ide_choices_and_independent_launch_options(self):
+        app = self.server.app
+        snapshot = app.snapshot()
+        self.assertEqual(snapshot["ideDefaults"], {"work": "vscode", "personal": "vscode-insiders"})
+        self.assertEqual(snapshot["ides"], {"vscode": "VS Code", "vscode-insiders": "VS Code Insiders"})
+        app.job = {}
+        with patch.dict(dashboard.launch, main=Mock(return_value="mark-midas-12")), patch.object(app, "webtop") as desktop:
+            for profile, ide in (("personal", "vscode"), ("work", "vscode-insiders")):
+                for headless in (True, False):
+                    data = dict(action="launch", profile=profile, ide=ide, runtime="podman", headless=headless, webtop=True)
+                    self.assertTrue(dashboard.check_request(data))
+                    app.perform(data)
+                    cmd = ["launch", profile, "--runtime", "podman", "--ide", ide] + (["--headless"] if headless else [])
+                    dashboard.launch["main"].assert_called_with(cmd, monitor=app.monitor)
+                    desktop.assert_called_with((profile, "mark-midas-12"), dashboard.PROFILES[profile][0], started=True)
+        for invalid in ("other", "", None, {}, [], "vscode --reset"):
+            self.assertFalse(dashboard.check_request(dict(data, ide=invalid)))
+        self.assertFalse(dashboard.check_request(dict(data, command="code")))
+
+    def test_open_ide_requires_running_machine_and_exact_action(self):
+        app = self.server.app
+        machine = dict(profile="work", id="mark-midas-12", state="Stopped")
+        app.inventory["machines"] = [machine]
+        target = dict(action="open-ide", profile="work", id=machine["id"])
+        data = dict(target, ide="vscode-insiders")
+        for invalid in (target, dict(data, ide=None), dict(data, ide="other"), dict(data, id="../other"),
+                        dict(data, path="/tmp"), dict(data, command="code"), dict(data, headless=True)):
+            self.assertEqual(app.submit(invalid, app.token), 400)
+        self.assertEqual(app.submit(data, app.token), 409)
+        machine["state"] = "Running"
+        self.assertEqual(app.submit(dict(data, profile="personal"), app.token), 409)
+        app.tasks["work", machine["id"]] = {"diagnose": {"busy": True}}
+        self.assertEqual(app.submit(data, app.token), 409)
+        app.tasks.clear()
+        with patch.object(dashboard.threading, "Thread") as thread:
+            self.assertEqual(app.submit(data, app.token), 202)
+            self.assertEqual(app.submit(data, app.token), 409)
+            thread.assert_called_once_with(target=app.execute, args=(data,), daemon=True)
+
+    def test_open_ide_verifies_workspace_and_requests_the_selected_editor_by_id(self):
+        app = self.server.app
+        app.job = {"start": 0}
+        name = "mark-midas-12"
+        for profile, context, ide in (("personal", "default", "vscode"), ("work", "work", "vscode-insiders")):
+            data = dict(action="open-ide", profile=profile, id=name, ide=ide)
+            with patch.dict(dashboard.launch, operation=Mock(return_value=nullcontext()), verified=Mock(),
+                            workspaces=Mock(return_value=[name])), patch.object(dashboard, "output") as probe, \
+                    patch.object(dashboard.subprocess, "Popen") as spawn, patch.object(dashboard.threading, "Thread"):
+                proc = spawn.return_value
+                proc.stdout = ["[OK] up: ready"]
+                proc.poll.return_value = None
+                app.perform(data)
+                dashboard.launch["operation"].assert_called_once_with(profile)
+                dashboard.launch["workspaces"].assert_called_once_with(context)
+                dashboard.launch["verified"].assert_called_once_with(profile, name, [name])
+                probe.assert_called_once_with([*dashboard.workspace_ssh(context, name), "--command", "true"])
+                self.assertIn("--no-start", probe.call_args.args[0])
+                self.assertEqual(spawn.call_args.args[0], [
+                    "devsy", "workspace", "up", name, "--ide", ide, "--ide-launch", "auto",
+                    "--log-level", "info", "--log-format", "text", "--context", context, "--result-format", "plain"])
+                self.assertIn(proc, app.sessions[profile, name])
+                spawn.reset_mock()
+                dashboard.launch["verified"].side_effect = ValueError("stale")
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    app.perform(data)
+                dashboard.launch["verified"].side_effect = None
+                probe.side_effect = RuntimeError("workspace stopped")
+                with self.assertRaisesRegex(RuntimeError, "workspace stopped"):
+                    app.perform(data)
+                spawn.assert_not_called()
 
     def test_pairing_response_never_enters_status(self):
         app = self.server.app
