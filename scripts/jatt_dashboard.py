@@ -87,6 +87,24 @@ def local_sky():
             "city": city, "time": now.strftime("%H:%M %Z"), "height": round(height, 3)}
 
 
+def editor_environment():
+    # T3 can start before the graphical login. Resolve it at click time.
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    env = os.environ.copy()
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    try:
+        session = subprocess.run(["systemctl", "--user", "show-environment"], env=env,
+                                 check=True, capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in session.stdout.splitlines():
+        key, _, value = line.partition("=")
+        if key in {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS"} and value:
+            env[key] = value
+    return env if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY") else None
+
+
 def environment(context, name):
     expected = set()
     for resource in ("env", "secret"):
@@ -428,9 +446,10 @@ class Dashboard:
             self.phase("create", f"{name} · Creating VM", workspace=name)
             if self.job.get("webtop"):
                 command.extend(["--init-env", "WORK_JATT_OPEN_WEBTOP=1"])
+        mode = command[command.index("--ide-launch") + 1]
         proc = subprocess.Popen(["devsy", *command, "--context", context, "--result-format", "plain"],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                text=True, start_new_session=True)
+                                text=True, start_new_session=True, env=editor_environment() if mode == "auto" else None)
         ready = False
         try:
             for line in proc.stdout:

@@ -231,6 +231,30 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(app.submit(data, app.token), 409)
             thread.assert_called_once_with(target=app.execute, args=(data,), daemon=True)
 
+    def test_editor_recovers_only_display_settings_for_launch_and_reopen(self):
+        app = self.server.app
+        app.job = {"start": 0}
+        session = "DISPLAY=:3\nWAYLAND_DISPLAY=wayland-2\nXAUTHORITY=/auth\nPATH=/other\n"
+        with patch.dict(dashboard.os.environ, {"PATH": "/local"}, clear=True), \
+                patch.object(dashboard.subprocess, "run", return_value=Mock(stdout=session)) as lookup, \
+                patch.object(dashboard.subprocess, "Popen") as spawn:
+            spawn.return_value.stdout = ["[OK] up: ready"]
+            for mode, remember in (("auto", Mock(return_value=True)), ("auto", None), ("headless", None)):
+                app.monitor("work", ["workspace", "up", "name", "--ide-launch", mode], "name", remember)
+                env = spawn.call_args.kwargs["env"]
+                if mode == "headless":
+                    self.assertIsNone(env)
+                else:
+                    self.assertEqual(env["DISPLAY"], ":3")
+                    self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-2")
+                    self.assertEqual(env["XAUTHORITY"], "/auth")
+                    self.assertEqual(env["PATH"], "/local")
+                self.assertNotIn("DISPLAY", dashboard.os.environ)
+            self.assertEqual(lookup.call_count, 2)
+            dashboard.os.environ["DISPLAY"] = ":1"
+            self.assertIsNone(dashboard.editor_environment())
+            self.assertEqual(lookup.call_count, 2)
+
     def test_open_ide_verifies_workspace_and_requests_the_selected_editor_by_id(self):
         app = self.server.app
         app.job = {"start": 0}
@@ -239,6 +263,7 @@ class DashboardTest(unittest.TestCase):
             data = dict(action="open-ide", profile=profile, id=name, ide=ide)
             with patch.dict(dashboard.launch, operation=Mock(return_value=nullcontext()), verified=Mock(),
                             workspaces=Mock(return_value=[name])), patch.object(dashboard, "output") as probe, \
+                    patch.object(dashboard, "editor_environment", return_value=None), \
                     patch.object(dashboard.subprocess, "Popen") as spawn, patch.object(dashboard.threading, "Thread"):
                 proc = spawn.return_value
                 proc.stdout = ["[OK] up: ready"]
