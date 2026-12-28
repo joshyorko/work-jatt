@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Linux Devsy launch and identity-checked teardown for T3 buttons."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -16,6 +17,8 @@ PROFILES = {
     "work": ("work", "https://github.com/jyorko/work-jatt"),
     "personal": ("default", "https://github.com/joshyorko/work-jatt"),
 }
+IDES = {"vscode": "VS Code", "vscode-insiders": "VS Code Insiders"}
+DEFAULT_IDE = {"work": "vscode", "personal": "vscode-insiders"}
 NAMES = ("midas", "striker", "silver", "friday", "jarvis", "hulkbuster", "heartbreaker", "shotgun", "gemini", "redsnapper", "igor", "bones")
 
 
@@ -101,6 +104,15 @@ def state_dir(profile):
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "jatt-devsy" / profile
 
 
+@contextmanager
+def operation(profile):
+    state = state_dir(profile)
+    state.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (state / "operation.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield state
+
+
 def verified(profile, selected, live):
     context, repository = PROFILES[profile]
     path = state_dir(profile) / f"{selected}.json"
@@ -120,12 +132,13 @@ def main(argv=None, monitor=None):
     parser.add_argument("profile", nargs="?", choices=PROFILES)
     parser.add_argument("--runtime", choices=("docker", "podman"))
     parser.add_argument("--branch", help="Launch a branch from the selected profile's repository")
+    parser.add_argument("--ide", choices=IDES, help="Override this profile's editor for this workspace")
     parser.add_argument("--headless", action="store_true", help="Skip opening the local IDE")
     args = parser.parse_args(argv)
-    if args.action == "delete" and (not args.profile or args.runtime or args.branch or args.headless):
+    if args.action == "delete" and (not args.profile or args.runtime or args.branch or args.ide or args.headless):
         parser.error("delete requires a profile and uses the saved identity only")
     if not args.profile:
-        args.profile = choose("Launch JATT", [("work", "Work · VS Code"), ("personal", "Personal · VS Code Insiders")])
+        args.profile = choose("Launch JATT", [(p, f"{p.title()} · {IDES[args.ide or DEFAULT_IDE[p]]}") for p in PROFILES])
         if not args.profile:
             return
         args.runtime = args.runtime or choose("VM and container runtime", [
@@ -133,10 +146,7 @@ def main(argv=None, monitor=None):
         if not args.runtime:
             return
     context, repository = PROFILES[args.profile]
-    state = state_dir(args.profile)
-    state.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (state / "operation.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with operation(args.profile) as state:
         live = workspaces(context)
         if args.action == "launch":
             runtime = args.runtime or "docker"
@@ -157,7 +167,7 @@ def main(argv=None, monitor=None):
             save(path, {"id": workspace_id, "context": context, "pending": True})
             command = ["workspace", "up", source, "--provider", "harvester", "--id", workspace_id,
                        "--provider-option", "HARVESTER_STORAGE_CLASS=longhorn-1",
-                       "--ide", "vscode" if args.profile == "work" else "vscode-insiders",
+                       "--ide", args.ide or DEFAULT_IDE[args.profile],
                        "--ide-launch", "headless" if args.headless else "auto",
                        "--init-env", f"WORK_JATT_SOCKET={socket}",
                        "--init-env", "WORK_JATT_DYNAMIC_WEBTOP_PORTS=1", "--log-level", "info", "--log-format", "text"]

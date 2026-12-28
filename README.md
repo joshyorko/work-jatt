@@ -95,11 +95,15 @@ the local checkout against the pinned hashes.
    Previous exports remain available for rollback.
 2. Choose **Work** or **Personal** at the top. Machines and tasks follow
    the selected context. Choose Ubuntu with Docker or Rocky 10.2 with
-   Podman and click **Launch**. The editor and Webtop checkboxes are independent.
+   Podman. Choose **VS Code** or **VS Code Insiders** under **IDE**.
+   Check **Open on launch** to open the editor, then click **Launch**.
+   Leave it unchecked to launch without opening an editor.
    **Open Webtop on launch** starts the desktop during workspace setup.
    The requesting tab navigates to the forwarded desktop once connected.
    Use Back to return to JATT.
-3. For an on-demand desktop, click **Open Webtop** on a running machine.
+3. To open a running workspace, choose the IDE on its machine card and
+   click **Open**. Each profile remembers the choice in this browser tab.
+   For an on-demand desktop, click **Open Webtop** on a running machine.
    Devsy forwards the desktop to a private local port. Reconnect reuses a
    healthy tunnel. Keep the JATT terminal running while using that connection.
 4. **Check** compares attached Devsy environment and secret names with
@@ -118,8 +122,11 @@ cannot authorize deletion.
 
 For a terminal menu, run `python3 scripts/jatt-devsy.py launch`. Enter a
 number or name at either prompt. Press Enter to cancel before creating a VM.
-Work uses the `work` context, `jyorko/work-jatt`, VS Code and the work prebuild.
-Personal uses `default`, `joshyorko/work-jatt`, VS Code Insiders and Wolfi with KVM.
+Work uses the `work` context, `jyorko/work-jatt` and the work prebuild.
+Personal uses `default`, `joshyorko/work-jatt` and Wolfi with KVM.
+Work defaults to VS Code. Personal defaults to VS Code Insiders.
+To override the editor for one terminal launch, pass `--ide vscode` or
+`--ide vscode-insiders`. Add `--headless` to keep the local editor closed.
 
 Use Devsy with `--provider-option` and `--log-format` (tested on 1.35.1).
 Configure Harvester 1.4.0 or newer in both contexts with a kubeconfig and

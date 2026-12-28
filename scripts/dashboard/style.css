@@ -62,6 +62,11 @@ small{display:block;font-weight:450}
 .check{display:flex;align-items:center;gap:4px;font-size:13px;color:#d5d8eb;cursor:pointer;flex-wrap:wrap}
 .check input{margin:0 4px 0 0;accent-color:var(--accent);width:15px;height:15px}
 .check+.check{margin-top:10px}
+.editor-row,.editor-picker{display:flex;align-items:center;gap:10px}
+.editor-row{flex-wrap:wrap;justify-content:space-between;margin:0 0 10px}
+.editor-picker{font-size:13px;color:var(--muted);min-width:0}
+.editor-picker select{min-width:0;font:600 14px system-ui;color:#f2f2fc;background:#181a29;border:1px solid #535775;border-radius:5px;padding:8px;cursor:pointer}
+.editor-picker select:hover{border-color:var(--accent)}
 #pair-token{margin-top:12px;width:100%;padding:8px}
 button,a{background:none;color:var(--accent);padding:6px 0;border:0;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;transition:color .18s,transform .2s}
 button:disabled{cursor:default;color:#85859a}

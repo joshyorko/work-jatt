@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent
 CLI = ROOT / "jatt-devsy.py"
 launch = runpy.run_path(str(CLI))
 PROFILES = launch["PROFILES"]
+IDES = launch["IDES"]
 TARGETS = {"docker": "ubuntu", "podman": "rocky"}
 ID = re.compile(r"mark-[a-z]+-[0-9]{2}")
 TASKS = ("environment", "diagnose", "install-t3")
@@ -125,14 +126,17 @@ def check_request(data):
                 and len(set(targets)) == len(targets))
     if data.get("profile") not in tuple(PROFILES):
         return False
+    if "ide" in data and data["ide"] not in tuple(IDES):
+        return False
     if action == "launch":
-        return (set(data) in ({"action", "profile", "runtime", "headless"},
-                              {"action", "profile", "runtime", "headless", "webtop"})
+        return (set(data) - {"ide", "webtop"} == {"action", "profile", "runtime", "headless"}
                 and type(data.get("webtop", False)) is bool
                 and data["runtime"] in tuple(TARGETS) and type(data["headless"]) is bool)
     name = data.get("id")
     if not isinstance(name, str) or not ID.fullmatch(name):
         return False
+    if action == "open-ide":
+        return set(data) == {"action", "profile", "id", "ide"}
     if action == "delete":
         return set(data) == {"action", "profile", "id", "confirm"} and data["confirm"] == name
     return action in ("webtop", "pair", *TASKS) and set(data) == {"action", "profile", "id"}
@@ -240,6 +244,7 @@ class Dashboard:
                 machines.append(dict(machine, port=self.local_port(key, "webtop"),
                                      t3=self.local_port(key, "t3"), tasks=self.tasks.get(key, {}).copy()))
             return dict(self.inventory, machines=machines, job=self.job, token=self.token,
+                        ides=IDES, ideDefaults=launch["DEFAULT_IDE"],
                         sky=self.sky, revision=self.revision, instance=self.instance)
 
     def begin_stop(self):
@@ -265,6 +270,9 @@ class Dashboard:
                 if not set(data["targets"]) <= available:
                     return 409
             key = (data.get("profile"), data.get("id"))
+            if action == "open-ide" and not any((m["profile"], m["id"]) == key and m["state"] == "Running"
+                                                 for m in self.inventory["machines"]):
+                return 409
             task = action in TASKS
             if self.job and self.job["busy"] and (not task or self.job["action"] != "webtop"):
                 return 409
@@ -273,7 +281,7 @@ class Dashboard:
                 if tasks.get(action, {}).get("busy"):
                     return 409
                 tasks[action] = {"busy": True, "start": time.time()}
-            elif action == "delete" and any(t["busy"] for t in self.tasks.get(key, {}).values()):
+            elif action in ("delete", "open-ide") and any(t["busy"] for t in self.tasks.get(key, {}).values()):
                 return 409
             self.token = secrets.token_urlsafe(32)
             if not task:
@@ -312,6 +320,8 @@ class Dashboard:
                 message = "Workspace ready. Webtop couldn’t connect. Retry from Machines."
             elif data["action"] == "launch":
                 message = "Launch failed. Check the image and Devsy context, then inspect the workspace."
+            elif data["action"] == "open-ide":
+                message = f"Couldn’t open {IDES[data['ide']]}. Check the local editor and the running Devsy workspace."
             elif data["action"] == "build":
                 message = "Prebuild failed. Previous selections are unchanged. Check Harvester capacity and the builder."
             else:
@@ -362,15 +372,26 @@ class Dashboard:
         context = PROFILES[profile][0]
         if action == "launch":
             args = ["launch", profile, "--runtime", data["runtime"]]
+            if "ide" in data:
+                args.extend(["--ide", data["ide"]])
             if data["headless"]:
                 args.append("--headless")
             self.progress("Checking the selected image")
             name = launch["main"](args, monitor=self.monitor)
             if data.get("webtop"):
                 return self.webtop((profile, name), context, started=True)
-            return "Workspace ready. Start Webtop from Machines."
+            return "Workspace ready. Open the editor or Webtop from Machines."
         name = data["id"]
         key = (profile, name)
+        if action == "open-ide":
+            ide = data["ide"]
+            self.progress(f"{name} · Opening {IDES[ide]}")
+            with launch["operation"](profile):
+                launch["verified"](profile, name, launch["workspaces"](context))
+                output([*workspace_ssh(context, name), "--command", "true"])
+                self.monitor(context, ["workspace", "up", name, "--ide", ide, "--ide-launch", "auto",
+                                       "--log-level", "info", "--log-format", "text"], name)
+            return f"Requested {IDES[ide]} for {name}."
         record = launch["verified"](profile, name, launch["workspaces"](context))
         if action == "environment":
             report = environment(context, name)
@@ -389,7 +410,8 @@ class Dashboard:
                            input=name + "\n", capture_output=True, check=True)
             for service in ("webtop", "t3"):
                 self.disconnect((*key, service))
-            stop_local(self.sessions.pop(key, None))
+            for session in self.sessions.pop(key, []):
+                stop_local(session)
             with self.lock:
                 self.tasks.pop(key, None)
             return f"Deleted {name}."
@@ -401,10 +423,11 @@ class Dashboard:
             return {"message": f"{state} · {record['identity']['machineId']} · identity verified"}
         return self.webtop(key, context)
 
-    def monitor(self, context, command, name, remember):
-        self.phase("create", f"{name} · Creating VM", workspace=name)
-        if self.job.get("webtop"):
-            command.extend(["--init-env", "WORK_JATT_OPEN_WEBTOP=1"])
+    def monitor(self, context, command, name, remember=None):
+        if remember:
+            self.phase("create", f"{name} · Creating VM", workspace=name)
+            if self.job.get("webtop"):
+                command.extend(["--init-env", "WORK_JATT_OPEN_WEBTOP=1"])
         proc = subprocess.Popen(["devsy", *command, "--context", context, "--result-format", "plain"],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 text=True, start_new_session=True)
@@ -424,14 +447,15 @@ class Dashboard:
             if not ready and proc.wait() != 0:
                 raise RuntimeError
         finally:
-            tracked = remember()
+            tracked = remember() if remember else True
         if not tracked:
             raise ValueError("Missing identity")
         self.phase("workspace", f"{name} · Workspace ready")
         self.refresh.set()
         if proc.poll() is None:
             profile = next(p for p, (c, _) in PROFILES.items() if c == context)
-            self.sessions[profile, name] = proc
+            key = (profile, name)
+            self.sessions[key] = [p for p in self.sessions.get(key, []) if p.poll() is None] + [proc]
             threading.Thread(target=proc.communicate, daemon=True).start()
         return name
 
