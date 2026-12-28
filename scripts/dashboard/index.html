@@ -95,16 +95,41 @@
   <button type="button" id="loadout" title="Cycle Ascent weapons">Deploy</button>
   <button type="button" id="flight-mode">Fly</button>
   <div id="flight-pane" hidden>
-    <div class="flight-readout"><strong id="telemetry"></strong><div id="reactor"></div><div id="gate-score"></div></div>
+    <div class="flight-tools">
+      <button type="button" id="flight-orbit" aria-pressed="false" title="Drag to orbit without steering">Orbit</button>
+      <button type="button" id="flight-home" title="Return to the roof (Home)">Tower</button>
+      <button type="button" id="fly-route">Start course</button>
+      <button type="button" id="show-controls" aria-expanded="false" aria-controls="flight-help">Controls</button>
+    </div>
+    <div id="flight-help" hidden>
+      <b>Flight controls</b>
+      <dl>
+        <dt>Move</dt><dd>W A S D</dd>
+        <dt>Climb / descend</dt><dd>Space / Q</dd>
+        <dt>Steer</dt><dd>Drag or arrows</dd>
+        <dt>Look around</dt><dd>Right drag or O + drag</dd>
+        <dt>Level view</dt><dd>R or double-click</dd>
+        <dt>Camera distance</dt><dd>Scroll</dd>
+        <dt>Fine control</dt><dd>Hold C</dd>
+        <dt>Boost / coast</dt><dd>Shift / L</dd>
+        <dt>Brake</dt><dd>X</dd>
+        <dt>Return to tower</dt><dd>Home</dd>
+      </dl>
+      <p>Release to hover. Hold Q over a rooftop to land.</p>
+    </div>
+    <div class="flight-data">
+      <div><span id="flight-suit"></span><strong id="telemetry">0</strong> KM/H</div>
+      <div><span id="flight-state"></span><strong id="altimeter">0</strong> M</div>
+    </div>
+    <div id="flight-hint"></div>
+    <div id="gate-score"></div>
     <div id="flight-controls" role="group" aria-label="Flight controls">
-      <button data-key="KeyA">Left<kbd>A</kbd></button>
-      <button data-key="KeyD">Right<kbd>D</kbd></button>
-      <button data-key="KeyW">Forward<kbd>W</kbd></button>
-      <button data-key="KeyS">Back<kbd>S</kbd></button>
-      <button data-key="Space">Lift<kbd>Space</kbd></button>
-      <button data-key="ControlLeft">Dive<kbd>Q</kbd></button>
-      <button data-key="ShiftLeft">Boost<kbd>Shift</kbd></button>
-      <button data-key="KeyX">Brake<kbd>X</kbd></button>
+      <div id="stick" aria-label="Movement stick"><i></i></div>
+      <div id="flight-buttons">
+        <button data-key="ShiftLeft">Boost</button><button data-key="Space">Lift</button>
+        <button data-key="KeyC">Fine</button><button data-key="ControlLeft">Dive</button>
+        <button data-key="KeyX">Brake</button>
+      </div>
     </div>
   </div>
   <button type="button" id="spar">Fight</button>

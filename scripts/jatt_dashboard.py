@@ -633,6 +633,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, *asset) if asset else self.reply(404)
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/arena.js": ("arena.js", "text/javascript"),
+                  "/free-flight.js": ("free-flight.js", "text/javascript"),
+                  "/handling.js": ("handling.js", "text/javascript"),
+                  "/harbor.js": ("harbor.js", "text/javascript"),
+                  "/waterfront.js": ("waterfront.js", "text/javascript"),
+                  "/sunset.webp": ("sunset.webp", "image/webp"),
+                  "/coast.webp": ("coast.webp", "image/webp"),
+                  "/asphalt.webp": ("asphalt.webp", "image/webp"),
                   "/pilot.js": ("pilot.js", "text/javascript"),
                   "/combat.js": ("combat.js", "text/javascript"),
                   "/bund.webp": ("bund.webp", "image/webp"),

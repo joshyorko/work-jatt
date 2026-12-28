@@ -34,7 +34,14 @@ class DashboardTest(unittest.TestCase):
 
     def test_open_status_reload_do_not_start_jobs(self):
         with patch.object(dashboard.subprocess, "Popen") as spawn:
-            for path in ("/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js", "/flight.js", "/pilot.js", "/forge.js", "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js", "/scene.js", "/style.css", "/status", "/", "/status"):
+            pages = (
+                "/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js",
+                "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
+                "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
+                "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
+                "/scene.js", "/style.css", "/status", "/", "/status",
+            )
+            for path in pages:
                 response = self.request(path)
                 self.assertEqual(response.status, 200)
                 response.read()

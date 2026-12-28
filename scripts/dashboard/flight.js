@@ -11,6 +11,53 @@ import {heroLight} from "/ascent/hero-light.js";
 const position = bone => bone.getWorldPosition(new T.Vector3());
 const rotation = bone => bone.getWorldQuaternion(new T.Quaternion());
 const down = new T.Vector3(0,-1,0);
+const {clamp,damp,lerp,smoothstep}=T.MathUtils;
+
+function harborPose(history,s,state,pivot,body,dt) {
+  const {time,air,performance}=state;
+  const rise=clamp(s.vertical/9,-1,1);
+  const speed=smoothstep(s.forward,2.6,22), rush=smoothstep(s.forward,24,65);
+  const lift=air?Math.sin(Math.PI*clamp((time-history.liftoff)/.48,0,1)):0;
+  const approach=smoothstep(-s.vertical,.6,3)*(1-smoothstep(s.height,.14,2.7));
+  const load=1-performance.ground;
+  const slip=clamp(s.lateral/11,-1,1);
+  const turn=clamp(s.turn*.38,-1,1);
+  const breath=Math.sin(time*2.16);
+  history.flare=damp(history.flare,air?s.brake:0,s.brake>history.flare?13:6,dt);
+  history.glide=damp(history.glide,air?speed*(1-.85*history.flare):0,9,dt);
+  history.trail=damp(history.trail,history.glide,6,dt);
+  const {flare,glide,trail}=history, bank=s.bank;
+  const lean=lerp(-.045-.11*rise-.16*lift,-1.36-.105*rush+s.pitch,glide);
+  history.tilt=damp(history.tilt,lean+.34*flare+.16*approach,13,dt);
+  history.hips=damp(history.hips??0,bank,6,dt);
+  pivot.rotation.x=lerp(pivot.rotation.x,history.tilt,load);
+  pivot.rotation.z=lerp(pivot.rotation.z,history.hips*.86-.085*slip,load);
+  pivot.position.y+=load*(.032*breath*(1-glide)-.076*lift);
+
+  function bend(joint,x,y,z) {
+    const r=joint.rotation;
+    r.set(lerp(r.x,x,load),lerp(r.y,y,load),lerp(r.z,z,load));
+  }
+  bend(body.Torso,.175*glide-.19*flare-.13*lift,.16*(1-glide)+.23*turn+.046*breath,
+    .32*(bank-history.hips)+.15*bank+.09*slip+.035*(1-glide));
+  bend(body.Head,.11+glide*.96-.29*flare+.10*rise,
+    clamp(s.look*.56+.31*turn-.11*(1-glide),-.89,.89),-.42*bank);
+
+  for(const [id,sign] of [["L",-1],["R",1]]) {
+    const inside=-sign*bank, swing=sign*(1-trail);
+    const spread=.435-.12*glide-.14*rush+.39*lift+.68*flare+.38*Math.abs(bank);
+    bend(body["UpperArm"+id],-.32-.10*glide+.51*flare-.18*swing+.44*inside+.09*sign*glide,
+      sign*(.14+.22*glide),sign*(spread-.31*inside-.16*sign*slip+.086*breath*(1-glide)));
+    bend(body["Forearm"+id],.42-.19*glide+.35*flare+.09*swing+.16*inside,0,0);
+    bend(body["Hand"+id],-.22+.45*flare,0,sign*(1.17+.17*glide-.61*flare-.15*lift));
+    const sweep=id==="L"?smoothstep(trail,.28,.96):smoothstep(trail,.04,.68);
+    const knee=lerp(id==="L"?1.09:.21,id==="L"?.35:.12,sweep)+.19*Math.abs(bank)-.115*inside;
+    bend(body["Thigh"+id],knee*.67-.09-.14*sweep+.51*flare+.24*approach-.21*inside+.62*(glide-trail),
+      sign*.07,sign*(.09-.045*trail+.11*flare+.04*inside));
+    bend(body["Shin"+id],-knee-.24*lift-.21*approach-.23*flare,0,0);
+    bend(body["Foot"+id],.42*knee+.13*trail+.20*approach,0,0);
+  }
+}
 
 // Expand the supplied textured panels in the neutral skeleton, retaining their
 // original seams, UVs and bone weights. This is computed once per Ascent mesh.
@@ -110,7 +157,8 @@ export async function loadFlight(renderer,assemble,file) {
   for (const [i,{arm,leg}] of limbs.entries()) {
     const id=i?"R":"L";
     const upper=drive(arm[0],"UpperArm"+id,undefined,arm[1]);
-    drive(arm[1],"Forearm"+id,upper,arm[2]);
+    const forearm=drive(arm[1],"Forearm"+id,upper,arm[2]);
+    drive(arm[2],"Hand"+id,forearm);
     const thigh=drive(leg[0],"Thigh"+id,undefined,leg[1]);
     const ankle=drive(leg[1],"Shin"+id,thigh,leg[2]);
     drive(leg[2],"Foot"+id,ankle);
@@ -171,21 +219,27 @@ export async function loadFlight(renderer,assemble,file) {
     let history=histories.get(track);
     const time=t/1000;
     if (!history || time<history.time || time-history.time>.35) {
-      history={perform:performanceRig(applyMocap),time,air,landed:-10,velocity:new T.Vector3()};
+      history={perform:performanceRig(applyMocap),time,air,landed:-10,liftoff:-10,
+        velocity:new T.Vector3(),glide:0,trail:0,flare:0,tilt:0,step:0};
       histories.set(track,history);
     }
     const dt=Math.min(.065,Math.max(.001,time-history.time));
     if (history.air && !air) history.landed=time;
-    const vel=new T.Vector3(travel.lateral||0,travel.vertical,-travel.forward);
+    if (!history.air && air) history.liftoff=time;
+    const harbor=track==="harbor";
+    const vel=harbor?travel.vel:new T.Vector3(travel.lateral||0,travel.vertical,-travel.forward);
     const accel=vel.clone().sub(history.velocity).divideScalar(dt);
-    const state={time,vel,accel,air,lab:true,labSkin:true,floor:0,landedAt:history.landed,
+    // Keep foot targets at the boot plane when a rooftop replaces the water below.
+    const state={time,vel,accel,air,lab:true,labSkin:true,floor:harbor?-travel.height:0,landedAt:history.landed,
       landingLoad:travel.landing??.25,bank:travel.bank??angle*.26,
-      headYaw:travel.look??yaw*.4,headPitch:travel.pitch??pitch,yaw:0,
-      pos:new T.Vector3(travel.x||0,air?travel.height:0,-(travel.distance||0))};
+      headYaw:travel.look??yaw*.4,headPitch:travel.pitch??pitch,yaw:harbor?travel.yaw:0,
+      pos:harbor?travel.pos.clone().setY(0):new T.Vector3(travel.x||0,air?travel.height:0,-(travel.distance||0))};
+    if(harbor&&!air)history.step+=Math.hypot(vel.x,vel.z)*dt*4.6;
     history.time=time; history.velocity.copy(vel); history.air=air;
     for (const [id,sign,k] of [["R",1,0],["L",-1,2]]) {
-      driver["UpperArm"+id].rotation.set(-.105-.22*(air?1:0),sign*.13,sign*stance[k]);
+      driver["UpperArm"+id].rotation.set(air&&!harbor?-.325:-.105,sign*.13,sign*stance[k]);
       driver["Forearm"+id].rotation.set(stance[k+1],0,0);
+      driver["Hand"+id].rotation.set(0,0,0);
       driver["Thigh"+id].rotation.set(stance[k+5]*.45,0,sign*stance[k+4]);
       driver["Shin"+id].rotation.set(-stance[k+5],0,0);
       driver["Foot"+id].rotation.set(stance[k+5]*.3,0,0);
@@ -200,7 +254,7 @@ export async function loadFlight(renderer,assemble,file) {
     // Solve in the lab coordinate system before framing the figure in the header.
     root.rotation.set(0,0,0);
     frame.position.y=-bounds.min.y*scale-1.04;
-    history.perform(state,dt,pivot,[driver],aim);
+    history.perform(state,dt,pivot,[driver],aim,history.step);
     if(options.inspection && !air) {
       // Expose the palm-side mechanism, keeping both wrists on their hinges.
       const open=options.inspection;
@@ -210,7 +264,9 @@ export async function loadFlight(renderer,assemble,file) {
       driver.UpperArmL.rotation.z-=.14*open;
       driver.Torso.rotation.y-=.17*open;
     }
-    if(travel.speed!==undefined && air) {
+    if(harbor) {
+      harborPose(history,travel,state,pivot,driver,dt);
+    } else if(travel.speed!==undefined && air) {
       const dive=T.MathUtils.smoothstep(travel.forward,6,50)*(1-.8*travel.brake);
       pivot.rotation.x+=(-.42+Math.atan2(vel.y,Math.max(1,travel.forward)))*dive;
       driver.Head.rotation.x+=.46*dive;
@@ -225,7 +281,7 @@ export async function loadFlight(renderer,assemble,file) {
     if (bound) {
       // Foot targets are persistent Ascent solver state. Offset only the current sample.
       state.performance.pads=state.performance.pads.map((p,i)=>p.clone().add(
-        new T.Vector3(i?.078:-.078,0,0)));
+        new T.Vector3(i?.078:-.078,0,0).applyAxisAngle(T.Object3D.DEFAULT_UP,state.performance.bodyYaw)));
       pivot.position.y-=.035*state.performance.ground;
       driver.UpperArmR.rotation.z+=.145;
       driver.UpperArmL.rotation.z-=.145;
@@ -251,7 +307,7 @@ export async function loadFlight(renderer,assemble,file) {
     fit(state.performance);
     pivot.position.sub(state.pos);
     pivot.position.y-=.96;
-    root.rotation.set(pitch,Math.PI+yaw,0);
+    if(!harbor)root.rotation.set(pitch,Math.PI+yaw,0);
     for (const [mat,intensity] of lights) mat.emissiveIntensity=intensity*power*(1+surge*2);
     root.updateMatrixWorld(true);
     fittings.get(name)?.update(options);
@@ -291,6 +347,14 @@ export async function loadFlight(renderer,assemble,file) {
       }
       return wrist;
     });
+    const palms=harbor?limbs.map(({arm},i)=>{
+      const key=i?"rfinger":"lfinger";
+      const along=position(bones[key+"20"]).sub(position(arm[2]));
+      const across=position(bones[key+"40"]).sub(position(bones[key+"10"]));
+      const normal=new T.Vector3().crossVectors(along,across).normalize().multiplyScalar(i?1:-1);
+      const palm=hands[i].clone().addScaledVector(along,.57).addScaledVector(normal,.021);
+      return {palm,tip:palm.clone().addScaledVector(normal,.55)};
+    }):null;
     const axes=limbs.map(({arm},i)=>{
       const back=position(arm[1]).sub(hands[i]).normalize();
       hands[i].addScaledVector(back,-.086);
@@ -302,7 +366,7 @@ export async function loadFlight(renderer,assemble,file) {
       bones.spine3.matrixWorld.clone().multiply(spineInverse));
     const nanoFrame=new T.Matrix4().makeTranslation(-center.x,-center.y,-center.z);
     nanoFrame.premultiply(new T.Matrix4().makeRotationFromQuaternion(root.quaternion.clone().invert()));
-    return {feet,core,hands,axes,frame:nanoFrame};
+    return {feet,palms,core,hands,axes,frame:nanoFrame};
   }
   return {root,pose,hide(){
     for(const fit of fittings.values()) fit.kit.visible=false;
