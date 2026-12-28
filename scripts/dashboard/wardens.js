@@ -131,9 +131,10 @@ async function stage(redraw,report) {
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   let side=0, lost=false;
-  const city=new Image();
+  const city=new Image(),sunset=new Image();
   city.src="/bund.webp";
-  await city.decode();
+  sunset.src="/sunset.webp";
+  const [,sky]=await Promise.all([city.decode(),sunset.decode().then(()=>sunset,()=>city)]);
   const renderDeck=flightDeck(renderer,city);
   let harbor;
   const flights=new Map();
@@ -239,7 +240,7 @@ async function stage(redraw,report) {
     return joints;
   }
   function fly(name) {
-    harbor??=freeFlight(renderer,scene);
+    harbor??=freeFlight(renderer,scene,sky);
     const craft=harbor(name);
     const pose=s=>prepare(name,{track:"harbor",stance:STANCES.stand,t:s.time*1000,
       yaw:s.yaw-Math.PI,pitch:0,angle:0,air:s.air,travel:s,power:1,deploy:1,aim:0,

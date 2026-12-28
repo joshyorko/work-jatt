@@ -203,9 +203,9 @@ export function circuit(start){
   };
 }
 
-export function freeFlight(renderer,scene) {
+export function freeFlight(renderer,scene,sky) {
   const world=harbor(),follow=chase(world);
-  const {root,city,reflect}=waterfront(world);
+  const {root,city,reflect}=waterfront(world,sky);
   const engines=exhaust(root);
   const gates=[0,1].map(i=>{
     const group=new T.Group();

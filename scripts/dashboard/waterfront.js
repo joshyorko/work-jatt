@@ -483,11 +483,10 @@ function roof(uniforms,pad) {
   return deck;
 }
 
-export function waterfront(world) {
+export function waterfront(world,panorama) {
   const root=new T.Group(),city=new T.Group();
   const loader=new T.TextureLoader();
-  function texture(name) {
-    const map=loader.load("/"+name+".webp");
+  function texture(map) {
     map.wrapS=map.wrapT=T.RepeatWrapping;
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=4;
@@ -503,8 +502,10 @@ export function waterfront(world) {
   const mirror=new T.PerspectiveCamera();
   const target=new T.WebGLRenderTarget(512,288);
   const origin=new T.Vector3();
-  const uniforms={origin:{value:origin},panorama:texture("sunset"),grain:{value:grain},shadows:{value:shadowMap(world)},
-    stone:texture("coast"),asphalt:texture("asphalt"),
+  const sunset=new T.Texture(panorama);
+  sunset.needsUpdate=true;
+  const uniforms={origin:{value:origin},panorama:texture(sunset),grain:{value:grain},shadows:{value:shadowMap(world)},
+    stone:texture(loader.load("/coast.webp")),asphalt:texture(loader.load("/asphalt.webp")),
     clock:{value:0},reflected:{value:target.texture},resolution:{value:new T.Vector2()}};
   const sky=new T.Mesh(new T.SphereGeometry(9500,20,16),new T.ShaderMaterial({
     uniforms,vertexShader:staticVertex,depthWrite:false,side:T.BackSide,
