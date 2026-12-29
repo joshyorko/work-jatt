@@ -254,7 +254,7 @@ After Codex and Claude Code are available, the container bootstrap and runtime
 repair hooks register the pinned `joshyorko/plugins` marketplace and enable
 RCC Automation for both providers. They also install the native Luna Factory
 V1 workflow and skill. The setup reads `.devcontainer/plugins.lock`; its
-current reviewed pin is `df06e21e4a33b1a2c3ac07b9f10e5ad0877381b4`.
+current reviewed pin is `7eb26882b3c1b240ef7bec45be12d53cfe0f8ffe`.
 The shared provider setup is ported from
 [upstream PR #12](https://github.com/jyorko/work-jatt/pull/12), merged at
 `026e7fe6eda3742734822f96614ef39250b01d1c`; this fork deliberately invokes
