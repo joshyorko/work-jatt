@@ -233,6 +233,13 @@ after restoring files. Keep private modules and models outside this repository.
 
 ### Connect a local Ascent folder
 
+In T3 Code, open Work-JATT on the dashboard host and run **Connect Ascent**
+beside **JATT**. Select the game root and choose **Verify and connect**. The
+task prints verification and player pack status in its terminal. On a host
+without a GTK 3 desktop picker, enter the folder path at the prompt instead.
+Cancel or leave it blank to keep the old selection. This task uses the same
+folder preference as VS Code. It does not install packs or restart JATT.
+
 In a trusted **local** VS Code window on the Linux computer running JATT,
 choose **Work-JATT: Connect Ascent** in the Command Palette or **Run Task**.
 The command needs Python 3 and the local Work JATT extension. To package it,

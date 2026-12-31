@@ -11,6 +11,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
     import jatt_ascent as ascent
+    import connect_ascent
 
 
 class AscentTests(unittest.TestCase):
@@ -48,6 +49,21 @@ class AscentTests(unittest.TestCase):
             self.assertEqual(ascent.connect(), "ready")
         ascent.preference().write_text("invalid")
         self.assertEqual(ascent.ascent_root(), self.home / ".t3/projects/yorko-ascent")
+
+    def test_t3_picker_verifies_before_saving_and_preserves_a_previous_choice(self):
+        root = self.home / 'my game'
+        root.mkdir()
+        (root / 'fixture').write_bytes(b'game')
+        pins = {'test': ('fixture', hashlib.sha256(b'game').hexdigest())}
+        with patch.dict(ascent.ASCENT_FILES, pins, clear=True), patch('builtins.print'), \
+                patch.object(connect_ascent.jatt_runtime, 'content_root', return_value=None), \
+                patch.object(connect_ascent, 'choose', side_effect=[str(root), None, str(self.home)]):
+            self.assertEqual(connect_ascent.main(), 0)
+            self.assertEqual(ascent.ascent_root(), root)
+            before = ascent.preference().read_bytes()
+            self.assertEqual(connect_ascent.main(), 0)
+            self.assertEqual(connect_ascent.main(), 1)
+            self.assertEqual(ascent.preference().read_bytes(), before)
 
     def test_packaged_extension_uses_dashboard_policy_without_t3(self):
         subprocess.run([sys.executable, ROOT / ".devcontainer/scripts/stage-work-jatt-extension.py"], check=True)

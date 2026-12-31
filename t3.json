@@ -9,6 +9,11 @@
       "autoOpenPreview": true
     },
     {
+      "name": "Connect Ascent",
+      "command": "python3 -B scripts/connect_ascent.py",
+      "icon": "configure"
+    },
+    {
       "name": "Restart JATT",
       "command": "python3 -B scripts/jatt_dashboard.py restart",
       "icon": "play",
