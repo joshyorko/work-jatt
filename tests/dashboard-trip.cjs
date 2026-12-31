@@ -11,10 +11,10 @@ async function inventoryChecks(browser,url,missing){
   page.on("request",request=>{
     if(request.method()==="POST" || request.url().includes("/connect/"))requests.push(request.url());
   });
-  if(missing)await page.route("**/ascent/**",route=>route.fulfill({status:404}));
+  if(missing)await page.route("**/skyport.json",route=>route.fulfill({json:{ascent:false}}));
   else await page.addInitScript(()=>{window.WebGL2RenderingContext=undefined;});
   await page.goto(url);
-  await page.waitForSelector("#flight-status:visible");
+  await page.waitForSelector(missing?"#observation:visible":"#flight-status:visible");
   await page.click("#destinations");
   assert.equal(await page.inputValue("#bay-seed"),"6327");
   await page.click("#bay-random");

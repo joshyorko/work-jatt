@@ -82,9 +82,10 @@ See the [trip checks and limitations](docs/yorko-bay.md).
 
 Click the tower ring for a flyout. Tap a running machine's suit to see
 its move, then tap again during the move to open that suit in the armory.
-The sun or moon opens the armory with Mark 85, even with no machines running.
-Drag to rotate, use left and right to switch suits, or up and down to turn.
-**Deploy** cycles Pulse, Prism, Nova and unarmed.
+The sun or moon opens the armory, even with no machines running. Choose
+Courier or Survey for a civilian flight. Drag to rotate, use left and right
+to switch pilots, or up and down to turn. With Ascent connected, the armory
+opens on Mark 85 and **Deploy** cycles Pulse, Prism, Nova and unarmed.
 
 Choose **Fly** in the armory to enter Skyport. Hold **Space** or **Lift** to leave
 the roof. Release the controls to hover. Tap a direction to nudge the suit
@@ -109,8 +110,8 @@ or hold it to accelerate. Hold **C** to line up a rooftop landing, then hold
 On touchscreens, steer by dragging the view. Use the left stick to move
 and hold **Fine** for small corrections. Choose **Start course** to race
 through ten gates. The clock starts at takeoff. **Armory** returns to suit
-selection. The harbor has its own flight controls. Machine flyouts and
-duels still use Ascent's movement and reactor simulation.
+selection. The harbor has its own flight controls. With Ascent connected,
+machine flyouts and duels use its movement and reactor simulation.
 
 Choose **Fight**, pick a rival with the arrows, then **Start fight**. Win
 two rounds against the computer. Use the on-screen buttons or these keys.
@@ -137,17 +138,19 @@ The local [CC0 assets from Poly Haven](https://polyhaven.com/license) include
 [Aerial Asphalt 01 by Rob Tuytel](https://polyhaven.com/a/aerial_asphalt_01).
 Three.js is served locally under its [MIT license](scripts/dashboard/three.LICENSE).
 
-The optional 3D scenes use WebGL 2 and the private Ascent checkout at
-`~/.t3/projects/yorko-ascent`, a folder saved by **Work-JATT: Connect Ascent**,
-or `JATT_ASCENT_ROOT`, in increasing order of priority. The dashboard verifies
-the local models and modules against the hashes in `scripts/jatt_ascent.py`
-before serving them on loopback. Keep the models and private modules outside
-this repository. No VM, Devsy command or remote asset download is needed for
-the armory. The regular dashboard also works without Ascent.
-If Chrome reports **3D off**, save open work, check that graphics acceleration
-is enabled and restart Chrome. Check WebGL 2 in `chrome://gpu`. If only the
-Ascent files are unavailable, use **Update & Restart JATT** once idle and check
-the local checkout against the pinned hashes.
+Skyport needs WebGL 2. Its articulated pilot, city and movement are bundled
+with Work-JATT. Try `python3 -B tests/dashboard_demo.py` from a clean checkout
+and open the printed loopback URL for a simulated workspace. No VM, Josh
+Room, Ascent installation or asset download is needed. Without WebGL 2,
+use **Destinations** and the regular dashboard. If Chrome reports **Skyport
+off**, check graphics acceleration and WebGL 2 in `chrome://gpu`.
+
+Optional Ascent compatibility checks `JATT_ASCENT_ROOT` first, then the saved
+**Work-JATT: Connect Ascent** folder, then `~/.t3/projects/yorko-ascent`.
+The host checks all 13 local pins in `scripts/jatt_ascent.py` before offering
+the connected roster, then verifies each request again. A missing, partial
+or incompatible installation selects the civilian pilot. Reload to retry
+after restoring files. Keep private modules and models outside this repository.
 
 ### Connect a local Ascent folder
 

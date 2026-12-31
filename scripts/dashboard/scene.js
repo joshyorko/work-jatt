@@ -8,7 +8,12 @@ function landscape(canvas,directory) {
   let width, height, ratio, sunX, sunY, lake, light, night, seed, painted=false;
   let frame, last, time = 0, visible = true, residents = new Map(), launch = null, liftoff;
   let berths=[], crew, shine, tale=null, launchId;
-  const armors = warders(ctx,()=>{if (width && height) paint();});
+  const armors = warders(ctx,()=>{
+    for(const resident of residents.values())resident.armor=assignment(resident.id);
+    if (width && height) paint();
+  });
+  const assignment=id=>armors.roster===crewRoster?crewFor(id):wardenFor(id);
+  const lead=()=> (armors.roster || ascentRoster)[0][0];
   const skyline = document.createElement("img");
   skyline.onload=()=>paint();
   skyline.src="/bund.webp";
@@ -30,9 +35,9 @@ function landscape(canvas,directory) {
     draw(time);
   }
   const moment = () => reduced.matches ? stills[tale.kind] : (time-tale.start)/1000;
-  towerButton.onclick = () => discover({kind:"party"},"The hangar is open. Mark 85 is airborne.");
+  towerButton.onclick = () => discover({kind:"party"},"The hangar is open. The flight crew is airborne.");
   const gallery=document.getElementById("armory");
-  sunButton.onclick=()=>openArmory(gallery,armors,reduced,playback,"mk85",directory?.());
+  sunButton.onclick=()=>openArmory(gallery,armors,reduced,playback,lead(),directory?.());
   const observation=document.getElementById("observation");
   if(directory)observation.onclick=()=>{
     const bay=directory();
@@ -49,7 +54,7 @@ function landscape(canvas,directory) {
         button.className="secret";
         button.setAttribute("aria-label","Launch armor for "+resident.id+" · press again to open armory");
         button.onclick=()=>{
-          if (tale?.key===key && !reduced.matches) {
+          if (tale?.key===key && !reduced.matches && armors.ready) {
             tell(null);
             openArmory(gallery,armors,reduced,playback,resident.armor.name,directory?.());
           } else discover({kind:"sortie",key},resident.id+" is airborne.");
@@ -100,7 +105,7 @@ function landscape(canvas,directory) {
     glow(sunX,sunY,h*.49,shine,.8);
     const radius = h*(night ? .103 : .16);
     const {x:tx,base,h:th}=spire(), target=Math.max(44,th*.42);
-    sunButton.hidden=!!armors.failed;
+    sunButton.hidden=!armors.ready;
     if(directory)observation.hidden=!armors.ready;
     const hit=Math.max(44,radius*2);
     Object.assign(sunButton.style,{left:sunX-hit/2+"px",top:sunY-hit/2+"px",width:hit+"px",height:hit+"px"});
@@ -451,7 +456,7 @@ function landscape(canvas,directory) {
   // Leave the deck, make an entrance, show off, return and land.
   function sortie(s,resident) {
     const {name}=resident.armor, [hx,hy]=home(resident), light=WARDENS[name].light.map(v=>v*255);
-    const hero=Math.min(height*(["hulkbuster","igor"].includes(name) ? .65 : .79),width*.34), v=hero/100, x=width*(width<640 ? .54 : .59), y=height*.5;
+    const hero=Math.min(height*(WARDENS[name].heavy ? .65 : .79),width*.34), v=hero/100, x=width*(width<640 ? .54 : .59), y=height*.5;
     const back=s>=6.1;
     const pass=armors.sample?.(back?"return":"sortie",name,back?s-6.1:s-.38);
     const travel=pass?.now, progress=pass?.progress??(back?ramp(s,6.3,7.7):ramp(s,.45,1.7));
@@ -469,12 +474,12 @@ function landscape(canvas,directory) {
       for (const key of ["stance","thrust","apart","surge","staff","opacity","yaw"]) if (change[key]!==undefined) pose[key]=change[key];
     }
     if (away>.9) pose.y+=Math.sin(s*2.6)*1.6*v;
-    if (name==="mk85" && q>0 && q<1) {
+    if (WARDENS[name].assemble && q>0 && q<1) {
       pose.weapon={code:2,open:ramp(q,0,.32)*(1-ramp(q,.82,1))};
       pose.aim=ramp(q,.14,.38)*(1-ramp(q,.8,.97));
     }
     const anchors=armors.warden(name,pose);
-    if (name==="mk85" && anchors && q>.41 && q<.9) {
+    if (WARDENS[name].assemble && anchors && q>.41 && q<.9) {
       const k=ramp(q,.41,.58)*(1-ramp(q,.78,.9));
       beam(anchors.core.x,anchors.core.y,x-46*v,y-12*v,5*v,k,light);
     }
@@ -562,10 +567,11 @@ function landscape(canvas,directory) {
     const s=now-reveal+.2, size=Math.min(height*.385,width*.098), left=width*(width<640 ? .285 : .24), right=width*(width<640 ? .725 : .8), {x:tx,base,h}=spire(), ty=base-h*.63;
     ctx.fillStyle=rgb([4,7,24],.4*ramp(s,0,1)*(1-ramp(s,8.4,9.2)));
     ctx.fillRect(0,0,width,height);
-    const order=[0,9,3,7,1,11,12,5,8,10,2,6,4], names=[...WARDEN_NAMES,"mk85"];
+    const order=armors.roster===crewRoster?[0,1,2]:[0,9,3,7,1,11,12,5,8,10,2,6,4];
+    const names=armors.roster===crewRoster?[crewRoster[1][0],lead(),crewRoster[1][0]]:[...WARDEN_NAMES,lead()];
     order.forEach((index,i)=>{
-      const name=names[index], w=WARDENS[name], row=i%2, f=(i+.5)/13, spin=(f-.5)*2;
-      if (name==="mk85") return;
+      const name=names[index], w=WARDENS[name], row=i%2, f=(i+.5)/order.length, spin=(f-.5)*2;
+      if (name===lead()) return;
       const x=left+(right-left)*f+Math.sign(spin)*width*.036, y=height*(row ? .67 : .28)+height*.05*spin*spin;
       const start=.1+(i*5%13)*.11, arrive=ramp(s,start,start+1.5), leave=clamp((s-7.6-(12-i)*.05)/.8)**2;
       if (!arrive || leave>=1) return;
@@ -581,7 +587,7 @@ function landscape(canvas,directory) {
     if (enter && leave<1) {
       const h=Math.min(height,width*.32)*(.15+.68*enter), x=tx+(width*.5-tx)*enter, y=ty+(height*.51-ty)*enter-height*leave*leave;
       const charge=bump(s,5.8,1.2);
-      armors.warden("mk85",{track:"lead",x,y,size:h,t:s*1000,thrust:.65+leave,
+      armors.warden(lead(),{track:"lead",x,y,size:h,t:s*1000,thrust:.65+leave,
         stance:blend("hover","spread",charge),surge:charge,yaw:.35*Math.sin(s*1.3),angle:.2*(1-enter)});
       if (s>5.6) ring(x,y-h*.18,width*.65,(s-5.6)/1.4,.32,[190,242,255]);
     }
@@ -589,7 +595,7 @@ function landscape(canvas,directory) {
   function flyby(t) {
     const p=((t-liftoff)%7200)/3600;
     if (p>=1) return;
-    const {name}=wardenFor(launchId), tower=spire();
+    const {name}=assignment(launchId), tower=spire();
     const pass=armors.sample?.("launch",name,p*3.6);
     // Tie the arc, acceleration and exhaust trail to the same flight pass.
     const project=sample=>({
@@ -648,7 +654,7 @@ function landscape(canvas,directory) {
     if (tale?.kind==="party" && s>1.6 && s<reveal+.6 && !reduced.matches) {
       // MK85 assembles in the hangar while the doors open.
       const {x,base,h}=spire();
-      armors.warden("mk85",{track:"bay",x,y:base-h*.625-height*.5*clamp((s-reveal)/.6)**2,size:h*.155,t,yaw:.3,apart:1-ramp(s,1.7,2.6),
+      armors.warden(lead(),{track:"bay",x,y:base-h*.625-height*.5*clamp((s-reveal)/.6)**2,size:h*.155,t,yaw:.3,apart:1-ramp(s,1.7,2.6),
         thrust:ramp(s,2.7,3),stance:blend("stand","brace",ramp(s,2.6,3)),surge:bump(s,2.7,.4),detail:1.5*cam.z});
     }
     ctx.restore();
@@ -727,7 +733,7 @@ function landscape(canvas,directory) {
     const before=residents;
     residents=new Map(machines.map(machine=>{
       const key=machine.profile+"/"+machine.id;
-      const resident=residents.get(key) || {arrival:time, id:machine.id, armor:wardenFor(machine.id)};
+      const resident=residents.get(key) || {arrival:time, id:machine.id, armor:assignment(machine.id)};
       if (reduced.matches || !visible || document.hidden) resident.arrival=time-9000;
       resident.connected=online && !!machine.port;
       return [key,resident];

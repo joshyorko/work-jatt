@@ -3,8 +3,7 @@ import {Vector3, MathUtils} from "./three.module.min.js";
 const {clamp, damp, smoothstep}=MathUtils;
 const curve=(x=0)=>x*(.33+.67*x*x);
 
-export function handling(name,world,start=world.start,heading=0) {
-  const heavy=name==="hulkbuster" || name==="igor";
+export function handling({heavy},world,start=world.start,heading=0) {
   const pace=heavy?.76:1, response=heavy?.8:1;
   const pos=start.clone(), vel=new Vector3(), before=new Vector3(), target=new Vector3();
   let ground=pos.y, air=false, time=0, yaw=heading, pitch=0, bank=0;
