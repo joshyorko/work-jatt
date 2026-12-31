@@ -55,9 +55,24 @@ FILES.update({
 })
 
 
+MOTION_REVISION = {
+    'suit.js': 'd9638b92775f6cee77f4f06f6b0ecaaf7857a5ac612c8e79efd38529d8fa0560',
+    'motion.js': 'd9fd762d0b418aa766c487f523d7532d5e46a001aa4a7a05592dcca6cd761064',
+    'performance.js': '858df544e81b8d8a61b1d4b575548b9244fd71c3f46a5d19ee785eadbb48cdaa',
+}
+
+
+def verified(root, name):
+    if name in MOTION_REVISION:
+        # The calibrated pilot, solver and controller form a single revision.
+        if all(verified_bytes(root, 'passage/' + k, v) is not None for k, v in MOTION_REVISION.items()):
+            return verified_bytes(root, 'passage/' + name, MOTION_REVISION[name])
+    return verified_bytes(root, *FILES[name]) if name in FILES else None
+
+
 def capabilities(root):
     def complete(names):
-        return all(verified_bytes(root, *FILES[name]) is not None for name in sorted(names))
+        return all(verified(root, name) is not None for name in sorted(names))
 
     hull = {n + '.js' for n in 'ship field constellation strata'.split()}
     vault = {n + '.js' for n in 'cabinet alloy sculpture glasswing encounter atelier case shoal'.split()}
@@ -72,9 +87,7 @@ def capabilities(root):
 
 
 def resource(root, name):
-    if name not in FILES:
-        return None
-    data = verified_bytes(root, *FILES[name])
+    data = verified(root, name)
     if data is None:
         return None
     if name.endswith('.js'):

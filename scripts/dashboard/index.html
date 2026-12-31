@@ -33,7 +33,8 @@
   <div class="jobline"><strong id="stage" role="status"></strong><time id="elapsed"></time></div>
   <progress id="meter" max="100" aria-label="Current operation"></progress>
 </div>
-<section id="fleet"><div class="row"><h2>Machines</h2><button id="destinations" disabled>Destinations</button><button id="observation" hidden>Enter Skyport</button></div><div id="machines">Checking workspaces…</div></section>
+<section id="fleet"><div class="row"><h2>Machines</h2><button id="destinations" disabled>Destinations</button><button id="observation" hidden>Enter Skyport</button></div>
+<button id="load-machines" hidden>Load machines &amp; reconnect forwards</button><div id="machines">Checking workspaces…</div></section>
 <section class="launch"><h2>New workspace</h2>
 <form id="launch">
 
@@ -63,7 +64,7 @@
     <h2 id="armor-name" aria-live="polite"></h2>
     <p id="armor-spec"></p>
   </div>
-  <button id="armor-close" type="button" aria-label="Close armory" autofocus>Close</button>
+  <button id="armor-close" type="button" aria-label="Return to Machines" autofocus>Machines</button>
   <div class="armor-nav">
     <button id="armor-prev" type="button" aria-label="Previous armor">←</button>
     <span id="armor-index"></span>

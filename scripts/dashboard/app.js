@@ -206,7 +206,9 @@ function draw() {
   const busy = !!(pending || loading || state.job?.busy);
   el("context").textContent = "devsy / " + (profile === "personal" ? "default" : "work");
   if (state.sky?.account) sky(state.sky, machines, job);
-  el("live").textContent = reconnecting ? "Reconnecting…" : loading ? "Checking…" :
+  el("load-machines").hidden=!state.localOnly;
+  el("load-machines").disabled=pending||reconnecting;
+  el("live").textContent = reconnecting ? "Reconnecting…" : state.localOnly ? "Skyport · Local" : loading ? "Checking…" :
     errors?.length ? "Check " + errors.join(", ") : "● Connected";
   el("live").classList.toggle("offline", reconnecting || !!errors?.length);
   syncIDE(profile);
@@ -219,7 +221,8 @@ function draw() {
     building ? "Launch will be available when the build finishes." :
     !images[profile]?.[state.launchTargets?.[runtime]] ? "Prebuild the selected system to launch." : "";
   drawBuilds(profile, job);
-  if (reconnecting) el("go").disabled = el("build").disabled = true;
+  if (reconnecting || state.localOnly) el("go").disabled = el("build").disabled = true;
+  if(state.localOnly)el("hint").textContent=el("build-note").textContent="Load machines to use workspace tools.";
   el("job").hidden = !job;
   started = job?.busy ? job.start : undefined;
   if (job) {
@@ -234,7 +237,7 @@ function draw() {
     el(id).setAttribute("aria-busy", String(!!job?.busy && job.action === kind));
   }
   const launching = job?.busy && job.action === "launch" && job.workspace;
-  const next = JSON.stringify([profile, machines, busy, loading, launching, errors, reconnecting]);
+  const next = JSON.stringify([profile, machines, busy, loading, launching, errors, reconnecting,state.localOnly]);
   if (next !== signature) {
     signature = next;
     el("machines").replaceChildren(...machines.map(m => machineCard(m, busy)));
@@ -243,7 +246,7 @@ function draw() {
       waiting.append(node("strong", launching), node("small", "Starting…"));
       el("machines").append(waiting);
     } else if (!machines.length) {
-      el("machines").append(node("p", loading ? "Checking…" :
+      el("machines").append(node("p", state.localOnly ? "Machine checks are paused. Skyport is available offline." : loading ? "Checking…" :
         errors?.includes(profile) ? "Couldn’t check machines. Verify the Devsy connection." : "No " + profile + " machines."));
     }
   }
@@ -397,6 +400,7 @@ el("copy-token").onclick = async () => {
   }
 };
 el("build").onclick = () => send({action:"build", targets:selectedBuilds()});
+el("load-machines").onclick = () => send({action:"load-machines"});
 el("typed").oninput = () => { el("destroy").disabled = el("typed").value !== selected.id; };
 el("cancel").onclick = () => el("confirm").close();
 el("delete").onsubmit = e => {
@@ -416,6 +420,15 @@ stream.onmessage = event => {
   }
   if(next.revision<state?.revision)return;
   state=next;
+  if(!instance && state.skyportFirst && location.hash!=="#machines"){
+    const enter=el("observation");
+    const start=()=>{if(!enter.hidden && bay && !document.querySelector("dialog[open]")){cancel();enter.click();}};
+    const observer=new MutationObserver(start);
+    function cancel(){observer.disconnect();document.removeEventListener('pointerdown',cancel);document.removeEventListener('keydown',cancel);}
+    document.addEventListener('pointerdown',cancel);document.addEventListener('keydown',cancel);
+    observer.observe(enter,{attributes:true,attributeFilter:['hidden']});
+    queueMicrotask(start);
+  }
   instance = state.instance;
   reconnecting = false;
   draw();

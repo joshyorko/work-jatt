@@ -196,6 +196,8 @@ class Dashboard:
         self.tasks = {}
         self.refresh = threading.Event()
         self.sky = {}
+        self.skyport_first = False
+        self.inventory_enabled = threading.Event()
 
     def inspect(self):
         images, machines, errors = {}, [], []
@@ -253,6 +255,8 @@ class Dashboard:
         self.lock.notify_all()
 
     def watch(self):
+        if self.skyport_first:
+            self.inventory_enabled.wait()
         while not self.stopping:
             self.refresh.clear()
             self.inspect()
@@ -266,6 +270,7 @@ class Dashboard:
                 machines.append(dict(machine, port=self.local_port(key, "webtop"),
                                      t3=self.local_port(key, "t3"), tasks=self.tasks.get(key, {}).copy()))
             return dict(self.inventory, machines=machines, job=self.job, token=self.token,
+                        skyportFirst=self.skyport_first, localOnly=self.skyport_first and not self.inventory_enabled.is_set(),
                         ides=IDES, ideDefaults=launch["DEFAULT_IDE"],
                         sky=self.sky, revision=self.revision, instance=self.instance)
 
@@ -669,7 +674,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/skyport.json":
             ready = all(verified_bytes(ASCENT, *item) is not None for item in ASCENT_FILES.values())
             info = {"ascent": ready}
-            if ready and verified_bytes(ASCENT, *jatt_passage.FILES['suit.js']) is not None:
+            if ready and jatt_passage.verified(ASCENT, 'suit.js') is not None:
                 info['passage'] = True
             return self.reply(200, json.dumps(info).encode())
         if self.path.startswith('/scene/'):
@@ -768,6 +773,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             data = json.loads(self.rfile.read(length))
             token = self.headers.get("X-JATT-Token", "")
+            app = self.server.app
+            if app.skyport_first and not app.inventory_enabled.is_set():
+                if data != {"action": "load-machines"} or not secrets.compare_digest(token, app.token):
+                    return self.reply(403)
+                app.inventory_enabled.set()
+                return self.reply(202)
             if check_request(data) and data["action"] == "pair":
                 return self.reply(*self.server.app.pair(data, token))
             self.reply(self.server.app.submit(data, token))
@@ -881,6 +892,11 @@ def main():
     server.socket = listener
     server.address = f"{HOST}:{PORT}"
     server.app = Dashboard()
+    # A local preference keeps games offline until the user requests the
+    # regular machine monitor, including its existing forward discovery.
+    if (ROOT.parent / '.git' / 'jatt-skyport-first').is_file():
+        server.app.skyport_first = True
+        server.app.sky = local_sky()
     server.closed = threading.Event()
     with socket.socket(socket.AF_UNIX) as control:
         control.bind(control_address())
