@@ -55,6 +55,20 @@ and choose **Use console**. Back out the same way. You can also open
   Reopening the deck in this tab restores the suit, camera and last valid
   landing for the profile. A missing destination resets the trip.
 
+#### West workspace
+
+Choose a West destination and fly there or use **Visit**. Close inspection
+if it is open. Walk toward the lit arch with **W** or the touch stick, then
+choose **Enter West** or press **G**. Inside, walk with WASD or the stick
+and look around with the arrow keys or by dragging. Switch between a studio
+and a briefing room. **Exit to roof**, **G** or **Escape** returns to your
+landing. The room remembers the layout in this browser for that profile
+and verified workspace. A replacement workspace gets its own layout.
+
+The arch loads on approach. The room loads only when you enter. Cancel a
+slow entry or retry a failed one from the same roof. Neither the door nor
+the room starts a machine operation. Use **Inspect** on the roof for tools.
+
 Roof labels report the VM, connection or task state. A failed task can need
 attention while its VM is running. Agent activity stays unknown. A service
 connection cannot establish what an agent is doing.

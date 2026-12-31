@@ -679,6 +679,9 @@ class Handler(BaseHTTPRequestHandler):
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/arena.js": ("arena.js", "text/javascript"),
                   "/free-flight.js": ("free-flight.js", "text/javascript"),
+                  "/places.js": ("places.js", "text/javascript"),
+                  "/west-landing.js": ("west-landing.js", "text/javascript"),
+                  "/west-interior.js": ("west-interior.js", "text/javascript"),
                   "/handling.js": ("handling.js", "text/javascript"),
                   "/harbor.js": ("harbor.js", "text/javascript"),
                   "/waterfront.js": ("waterfront.js", "text/javascript"),
@@ -698,9 +701,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/scene.js": ("scene.js", "text/javascript"),
                   "/destinations.js": ("destinations.js", "text/javascript"),
                   "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
-        if self.path not in assets:
+        route = re.sub(r"^(\/west-(?:landing|interior)\.js)\?retry=\d+$", r"\1", self.path)
+        if route not in assets:
             return self.reply(404)
-        file, mime = assets[self.path]
+        file, mime = assets[route]
         self.reply(200, (ROOT / "dashboard" / file).read_bytes(), mime)
 
     def events(self):
