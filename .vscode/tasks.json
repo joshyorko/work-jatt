@@ -2,6 +2,14 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Work-JATT: Connect Ascent",
+            "type": "process",
+            "command": "/usr/bin/printf",
+            "args": ["%s\\n", "${command:workJatt.connectAscent}"],
+            "problemMatcher": [],
+            "runOptions": {"instanceLimit": 1}
+        },
+        {
             "label": "T3: Install and start service",
             "type": "process",
             "command": "/bin/bash",

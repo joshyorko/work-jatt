@@ -172,8 +172,67 @@ async function applyTheme() {
     void vscode.window.showInformationMessage("Gainwell Nightly is active.");
 }
 
+async function checkAscent(folder) {
+    const args = ["-I", "-B", path.join(__dirname, "jatt_ascent.py")];
+    if (folder) args.push(folder);
+    const { stdout } = await exec("python3", args, { timeout: 30000 });
+    return JSON.parse(stdout);
+}
+
+async function connectAscent() {
+    const pick = "Pick Ascent folder";
+    const enter = "Enter Room…";
+    const cancelled = "Ascent connection unchanged.";
+    if (vscode.env.remoteName || !vscode.workspace.isTrusted) {
+        const message = "Open Work-JATT in a trusted local VS Code window on the dashboard host to connect Ascent.";
+        void vscode.window.showWarningMessage(message);
+        return message;
+    }
+    const result = await checkAscent();
+    const restart = "If JATT is running, wait for jobs, tasks and pairing to finish, then use Restart JATT.";
+    const status = result.status === "ready" ? `Ascent verified. ${restart}` :
+        result.status === "missing" ? "Ascent is missing. Choose the restored game folder." :
+            "Ascent files are missing or incompatible. Check the game version, models and Three.js dependencies.";
+    const prompt = result.override ? `${status} JATT_ASCENT_ROOT overrides the saved folder.` : status;
+    const choices = [pick];
+    if (result.status !== "ready" && (await vscode.commands.getCommands(true)).includes("joshRoom.enter")) {
+        choices.push(enter);
+    }
+    const choice = await vscode.window.showInformationMessage(prompt, ...choices);
+    if (choice === enter) {
+        const resume = "After entering the Room, return to Work-JATT and run Connect Ascent again. Choose Pick Ascent folder.";
+        if (await vscode.window.showInformationMessage(resume, { modal: true }, enter) !== enter) return cancelled;
+        try {
+            const outcome = await vscode.commands.executeCommand("joshRoom.enter");
+            return outcome === "cancelled" ? cancelled : resume;
+        } catch {
+            void vscode.window.showWarningMessage("Josh Room could not open the picker. Retry Connect Ascent or pick a local folder.");
+            return cancelled;
+        }
+    }
+    if (choice !== pick) return result.status === "ready" ? prompt : cancelled;
+    const [uri] = await vscode.window.showOpenDialog({
+        title: "Select the Ascent game root on this computer", openLabel: "Verify and connect",
+        canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
+    }) ?? [];
+    if (!uri) return cancelled;
+    if (uri.scheme !== "file" || uri.authority) {
+        void vscode.window.showWarningMessage("Choose a local folder on the dashboard host.");
+        return cancelled;
+    }
+    const verified = await checkAscent(uri.fsPath);
+    if (verified.status !== "ready") {
+        void vscode.window.showWarningMessage("Folder not saved. Check the Ascent version, models and Three.js dependencies.");
+        return cancelled;
+    }
+    const message = `Ascent verified and saved locally. ${verified.override ? "Unset JATT_ASCENT_ROOT to use it. " : ""}${restart}`;
+    void vscode.window.showInformationMessage(message);
+    return message;
+}
+
 function activate(context) {
     const commands = [
+        ["workJatt.connectAscent", connectAscent],
         ["workJatt.addProjects", addProjects],
         ["workJatt.createPairingToken", showPairingToken],
         ["workJatt.applyTheme", applyTheme],
@@ -184,6 +243,7 @@ function activate(context) {
             if (running) return;
             running = true;
             try {
+                if (run === connectAscent) return await connectAscent();
                 try {
                     await exec("/bin/bash", [helper, "status"]);
                 } catch {
@@ -192,6 +252,11 @@ function activate(context) {
                 }
                 await run();
             } catch (error) {
+                if (run === connectAscent) {
+                    const message = "Ascent verification failed. Check Python 3 and local file permissions.";
+                    void vscode.window.showErrorMessage(message);
+                    return message;
+                }
                 void vscode.window.showErrorMessage(`T3: ${error.stderr?.trim() || error.message}`);
             } finally {
                 running = false;

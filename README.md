@@ -124,8 +124,9 @@ The local [CC0 assets from Poly Haven](https://polyhaven.com/license) include
 Three.js is served locally under its [MIT license](scripts/dashboard/three.LICENSE).
 
 The optional 3D scenes use WebGL 2 and the private Ascent checkout at
-`~/.t3/projects/yorko-ascent` or `JATT_ASCENT_ROOT`. The dashboard verifies
-the local models and modules against the hashes in `scripts/jatt_dashboard.py`
+`~/.t3/projects/yorko-ascent`, a folder saved by **Work-JATT: Connect Ascent**,
+or `JATT_ASCENT_ROOT`, in increasing order of priority. The dashboard verifies
+the local models and modules against the hashes in `scripts/jatt_ascent.py`
 before serving them on loopback. Keep the models and private modules outside
 this repository. No VM, Devsy command or remote asset download is needed for
 the armory. The regular dashboard also works without Ascent.
@@ -133,6 +134,29 @@ If Chrome reports **3D off**, save open work, check that graphics acceleration
 is enabled and restart Chrome. Check WebGL 2 in `chrome://gpu`. If only the
 Ascent files are unavailable, use **Update & Restart JATT** once idle and check
 the local checkout against the pinned hashes.
+
+### Connect a local Ascent folder
+
+In a trusted **local** VS Code window on the Linux computer running JATT,
+choose **Work-JATT: Connect Ascent** in the Command Palette or **Run Task**.
+The command needs Python 3 and the local Work JATT extension. To package it,
+run `python3 .devcontainer/scripts/stage-work-jatt-extension.py` and use
+**Extensions: Install from VSIX** with `~/.cache/work-jatt/work-jatt.vsix`.
+An installation inside a remote workspace cannot configure the local host.
+
+1. The command checks the current folder. Choose **Pick Ascent folder** to
+   select a different game root. Include the original models and the matching
+   Three.js dependencies. A failed check leaves the previous choice intact.
+2. If verification fails and Josh Room is available, **Enter Room…** opens
+   its native picker after confirmation. It can switch folders. Return to
+   Work-JATT, run **Connect Ascent** again and pick the restored game root.
+3. The command saves only the selected path in the local user state directory.
+   The environment override still wins. If JATT is running, wait for jobs,
+   tasks and pairing to finish, then choose **Restart JATT**. This interrupts
+   local forwards. The regular dashboard works without Ascent.
+
+The command never starts T3, copies assets, launches a VM or enters a Room
+on startup. Cancelling either picker leaves the current connection alone.
 
 ### Launch a workspace
 
