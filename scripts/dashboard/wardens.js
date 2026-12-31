@@ -356,6 +356,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   el("fly-route").onclick=()=>launchPad(!craft.racing);
   function visit(row,guided){
     release();
+    craft.west.leave();
     destination=row.identity;
     if(guided)craft.travel(row.pad);
     else if(position.pad!==row.pad)craft.reset(row.pad);
@@ -363,7 +364,35 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   }
   function inspect(identity){
     release();
+    craft.west.leave();
     bay.open(identity);
+  }
+  function leaveWest(){
+    release();craft.west.leave();canvas.focus();paint();
+  }
+  el("west-enter").onclick=()=>{
+    if(craft.west.pending)return leaveWest();
+    const row=bay.find(destination);
+    if(!craft.west.near || row?.pad!==1 || row.signal==="Stale")return;
+    release();canvas.focus();
+    bay.save({...position.save,name:roster[index][0],pad:1,identity:destination});
+    craft.west.enter(bay.layout(destination));
+  };
+  let unsaved=false;
+  el("west-layout").onclick=()=>{
+    if(!craft.west.inside)return;
+    unsaved=!bay.layout(destination,craft.west.toggle());
+    canvas.focus();
+  };
+  el("west-exit").onclick=leaveWest;
+  function indoor(active){
+    dialog.classList.toggle("inside",active);
+    for(const id of ["west-status","west-layout","west-exit"])el(id).hidden=!active;
+    el("bay-list").hidden=active;
+    el("west-enter").hidden=el("bay-interact").hidden=true;
+    canvas.setAttribute("aria-label",active?"West workspace. Walk with WASD, drag or use arrows to look, Escape to exit.":flightLabel);
+    if(!active)unsaved=false;
+    release();
   }
   el("bay-list").onclick=()=>inspect();
   el("bay-interact").onclick=()=>{
@@ -379,6 +408,9 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     if(!s.guided && s.pad>=0 && !here.some(r=>r.identity===destination))destination=here.length===1?here[0].identity:null;
     const row=bay.find(destination);
     const interact=el("bay-interact");
+    const west=craft.west,door=el("west-enter");
+    door.hidden=!west.near || row?.pad!==1 || row.signal==="Stale";
+    if(!door.hidden)show("west-enter",west.pending?"Cancel entry":west.failed?"Retry West":"Enter West");
     interact.hidden=!s.atConsole && !here.length;
     show("bay-list",`${bay.label} · Destinations`);
     if(!interact.hidden)show("bay-interact",s.atConsole?"Use console":row?`Inspect ${row.id}`:`${roofs[s.pad]} roof · ${here.length} workspaces`);
@@ -386,6 +418,10 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     else if(s.atConsole)show("flight-hint","Console · Back out to the deck");
     else if(s.pad===0)show("flight-hint",w<720?"Stick to walk · Hold Lift to fly":"WASD to walk · Space to fly · F for destinations");
     else if(here.length && row)show("flight-hint",`${roofs[s.pad]} roof · ${row.signal} · ${w<720?"Tap Inspect":"F to inspect"}`);
+    if(s.pad===1 && row && s.threshold!==undefined){
+      show("flight-hint",west.pending?"Opening West…":west.failed?"Room unavailable · Safe on the roof":
+        west.near?"West · Enter here (G)":`${s.direction} Walk to ${west.lit?"the arch":"West entry"} · ${Math.ceil(s.threshold)} m`);
+    }
     if(!s.air && s.pad>=0 && !s.guided && s.speed<.05){
       const point={...s.save,name:roster[index][0],pad:s.pad,identity:destination};
       const next=JSON.stringify(point);
@@ -455,8 +491,11 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-7,8);ctx.lineTo(-3,0);ctx.lineTo(-7,-8);
     ctx.closePath();ctx.fill();ctx.restore();
   }
+  const flightLabel="Flight. Space to lift, WASD to move, arrows or drag to steer, right drag for orbit, C for precision, R to recenter, Q to descend, Shift to boost, L to coast, X to brake";
   function leaveCourse(){
     release();
+    craft?.west?.clear();
+    if(bay)indoor(false);
     bay?.attach(null);
     canvas.setAttribute("aria-label","Drag to rotate the armor, or use the up and down arrows");
     craft?.canvas.remove();
@@ -473,10 +512,11 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     destination=saved?.identity;
     craft=armors.fly(roster[index][0],bay?.seed,saved);
     if(bay)craft.lights(bay.pads);
-    bay?.attach({visit,exit:()=>dialog.close(),resume(){release();canvas.focus();paint();},
+    bay?.attach({visit,exit(){craft.west.clear();dialog.close();},resume(){release();canvas.focus();paint();},
       refresh(){
         craft.lights(bay.pads);
         if(destination && !bay.find(destination)){
+          craft.west.clear();release();
           destination=null;
           craft.cancel();
         }
@@ -488,7 +528,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     el("flight-help").hidden=true;
     el("show-controls").setAttribute("aria-expanded","false");
     el("flight-suit").textContent=roster[index][1];
-    canvas.setAttribute("aria-label","Flight. Space to lift, WASD to move, arrows or drag to steer, right drag for orbit, C for precision, R to recenter, Q to descend, Shift to boost, L to coast, X to brake");
+    canvas.setAttribute("aria-label",flightLabel);
     dialog.classList.add("flying");
     el("flight-pane").hidden=false;
     fly.textContent="Armory";
@@ -538,7 +578,18 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
       const dt=previousFlight===undefined || bay?.inspecting?0:(clock-previousFlight)/1000;
       previousFlight=clock;
       const sample=craft.paint(dt,w,h,reduced.matches);
-      readout(sample,w,h);
+      if(bay && !!sample.inside!==dialog.classList.contains("inside"))indoor(!!sample.inside);
+      if(sample.inside){
+        const row=bay.find(destination);
+        const label=sample.layout==="studio"?"Studio":"Briefing";
+        const text=`West · ${bay.label} · ${row.id} · ${label}${unsaved?" (unsaved)":""}`;
+        if(el("west-status").textContent!==text){
+          el("west-status").textContent=text;
+          el("west-layout").textContent=sample.layout==="studio"?"Switch to briefing":"Switch to studio";
+        }
+        const hint=sample.exitDistance<2?"West exit · G or Escape":`Walk · Drag to look · Exit ${Math.ceil(sample.exitDistance)} m`;
+        if(el("flight-hint").textContent!==hint)el("flight-hint").textContent=hint;
+      }else readout(sample,w,h);
       if(!bay?.inspecting)frame=requestAnimationFrame(paint);
       return;
     }
@@ -586,11 +637,11 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   };
   canvas.oncontextmenu=e=>{if(craft)e.preventDefault();};
   canvas.onwheel=e=>{
-    if(!craft||e.ctrlKey)return;
+    if(!craft||craft.west?.inside||e.ctrlKey)return;
     e.preventDefault();
     craft.zoom(e.deltaY*(e.deltaMode?16:1));
   };
-  canvas.ondblclick=()=>{if(craft)recenter();};
+  canvas.ondblclick=()=>{if(craft && !craft.west?.inside)recenter();};
 
   loadout.onclick=()=>{
     preset=(preset+1)%weapons.length;
@@ -621,7 +672,8 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     pointer.x=e.clientX;pointer.y=e.clientY;
     if(craft) {
       const gain=craft.keys.has("KeyC")?.00125:e.pointerType==="touch"?.006:.0036;
-      craft.steer(dx*gain,dy*gain*.82,pointer.orbit||craft.keys.has("KeyO"));
+      if(craft.west?.inside)craft.west.steer(dx*gain,dy*gain*.82);
+      else craft.steer(dx*gain,dy*gain*.82,pointer.orbit||craft.keys.has("KeyO"));
     }
     else {yaw+=dx*.012;moved=true;paint();}
   };
@@ -631,6 +683,16 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   el("armor-next").onclick=()=>select(1);
   dialog.onkeydown=e=>{
     if (craft) {
+      if(bay && e.code==="KeyG" && !e.repeat){
+        e.preventDefault();
+        if(craft.west.inside)leaveWest();
+        else if(!el("west-enter").hidden)el("west-enter").click();
+        return;
+      }
+      if((craft.west?.inside || craft.west?.pending) && e.code==="Escape"){
+        e.preventDefault();leaveWest();return;
+      }
+      if(craft.west?.inside && ["KeyF","KeyR","KeyH","Home"].includes(e.code))return;
       if(e.code==="KeyF" && !e.repeat && bay && !position?.course){
         e.preventDefault();
         el(el("bay-interact").hidden?"bay-list":"bay-interact").click();return;

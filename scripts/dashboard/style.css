@@ -280,6 +280,12 @@ html:has(#armory.flying[open]){overflow:hidden}
 #bay-map input{padding:8px;width:119px;border:1px solid #405373;border-radius:5px;background:#0d1725;color:white;margin-left:4px}
 #bay-tools:not([hidden]){position:absolute;left:50%;top:68px;transform:translateX(-50%);display:flex;justify-content:center;gap:6px;width:max-content;max-width:96vw}
 #bay-tools button{background:#09192fe8;box-shadow:0 3px 9px #10254333}
+#bay-tools #west-enter,#bay-tools #west-layout{background:#0a4345;color:#affff1;border-color:#6accbf}
+#west-status{position:absolute;top:20px;left:50%;transform:translateX(-50%);padding:10px 14px;background:#09192fec;color:#aefff0;border-radius:6px;max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#armory.inside :is(.flight-tools,.flight-data,#flight-buttons,#flight-help,#gate-score){display:none}
+@media(prefers-reduced-motion:no-preference){#armory.inside #flight-world{animation:enter-west .2s ease-out}}
+@keyframes enter-west{from{opacity:.45}to{opacity:1}}
+@media(max-width:720px){#west-status{top:64px;max-width:90%}#bay-tools:not([hidden]){flex-wrap:wrap}}
 @media(max-width:720px),(pointer:coarse){#bay-tools:not([hidden]){top:110px}#bay-tools button{padding:6px 9px;font-size:12px}}
 @media(max-width:375px){#directory .actions a{flex-basis:100%}}
 @media(max-height:500px){#bay-tools:not([hidden]){top:62px;left:10px;transform:none;flex-direction:column;max-width:28vw}}

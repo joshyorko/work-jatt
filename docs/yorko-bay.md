@@ -125,3 +125,42 @@ inspection backdrop and render resolution intact. The extra desktop startup
 time was about one frame at the median. The test includes layout and shader
 setup and cannot isolate that difference. Touch startup and input differences
 fell within run variation. Touch used emulation on the same laptop.
+
+## West streaming checks
+
+Run `node tests/skyport-trip.cjs` with the same Chrome setup. A private
+`JATT_CAPTURE_DIR` records the uninterrupted desktop trip instead of running
+the interruption and touch cases. The script logs module requests, actions
+and `skyport:stream` events. Event counts cover the arch and room subtrees;
+geometries and textures are renderer-wide. No identifiers are in the events.
+
+* Tower: no West requests. A closing velocity toward a verified destination
+  extends the 65 m approach to at most 320 m. Only the landing module loads.
+  Turning away during a delayed response gave `approach`, `approach-cancel`,
+  `approach-discard` with zero objects. Nearby detail stays until 95 m.
+* Enter: the first explicit entry requested the interior module. The next
+  entry reused the module but built a fresh room. Reload fetched both modules
+  again and retained the briefing layout. Nodes went 0 → 22 → 42 → 22 → 0
+  through approach, entry, exit and return. Module code stays cached for the
+  page lifetime. Cancelling invalidates pending work; it cannot stop bytes
+  already in flight.
+* A simulated 503 kept the pilot on the roof. Cancelling and immediately
+  retrying the delayed replacement discarded the old result and built one
+  room. Changing profile disposed it and opened a fresh studio on the other
+  profile. Replacing the identity there disposed that room too. No machine
+  requests occurred in these trips.
+
+Three alternating runs per build used the desktop setup above, a fresh
+context and guided flight from Tower to West, without recording. Compared
+with `d82aeba`, median FPS held at 59.9 and p95 at 16.9 ms. Median p99
+rose from 17.1 to 19.9 ms. Worst interval fell from 50.5 to 42.7 ms.
+Cold entry took 27–75 ms from the entry event to the first room render.
+
+A separate ten-trip session alternated layouts, checked each restoration
+and collected garbage after each return. First entry took 64 ms, then
+7–15 ms (median 9). One flight frame exceeded 50 ms (54 ms); the longest
+interval across entry, layout change and exit was 21.9 ms. Every return
+had 32 geometries, 16 textures, 691 DOM nodes and 164 listeners. Used JS
+heap rose from 11.82 to 12.32 MiB. The sample cannot establish a long-term
+plateau or measure driver memory. GPU resource counts vary with the loaded
+scene, so compare returns within the same session.

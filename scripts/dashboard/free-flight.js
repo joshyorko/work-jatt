@@ -2,6 +2,7 @@ import * as T from "./three.module.min.js";
 import {harbor} from "./harbor.js";
 import {handling} from "./handling.js";
 import {waterfront} from "./waterfront.js";
+import {westPlace} from "./places.js";
 
 const {clamp,damp,smoothstep}=T.MathUtils;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -245,12 +246,21 @@ export function freeFlight(renderer,scene,sky,seed) {
   });
   function launch(name,saved){
     const craft=flightSession(world,name,saved),follow=chase(world);
+    const west=westPlace(city,world.pads[1],renderer);
     let lap=null,elapsed=0,started=null;
     function home(course=false){
+      west.clear();
       craft.reset();elapsed=0;started=null;
       lap=course?circuit(world.start):null;
     }
     function draw(dt,pose,color,width,height,reduced){
+      renderer.setScissorTest(false);
+      if(renderer.domElement.width!==width||renderer.domElement.height!==height)
+        renderer.setSize(width,height,false);
+      if(west.inside){
+        renderer.setViewport(0,0,width,height);
+        return west.draw(dt,craft,width,height);
+      }
       const s=craft.advance(dt);
       if(lap){
         s.course=lap(s.pos);
@@ -269,9 +279,7 @@ export function freeFlight(renderer,scene,sky,seed) {
       const camera=follow(s,width/height,reduced);
       const joints=pose(s);
       engines(s,camera,joints,color);
-      renderer.setScissorTest(false);
-      if(renderer.domElement.width!==width||renderer.domElement.height!==height)
-        renderer.setSize(width,height,false);
+      west.update(s);
       scene.add(root);
       try{
         reflect(renderer,scene,camera,s,width,height);
@@ -301,7 +309,10 @@ export function freeFlight(renderer,scene,sky,seed) {
       }
       return s;
     }
-    return {...craft,home,draw,lights,get racing(){return !!lap;}};
+    return {...craft,home,draw,west,lights(pads){
+      lights(pads);
+      west.available(pads[1].items.some(item=>item.signal!=="Stale"));
+    },get racing(){return !!lap;}};
   }
   return {launch,seed,dispose};
 }

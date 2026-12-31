@@ -149,6 +149,13 @@ function workspaceDirectory(){
     if(saved?.seed===seed && (!saved.pad || find(saved.identity)?.pad===saved.pad))return saved;
   }
   return {update,open,find,restore,get pads(){return pads;},get label(){return label();},get seed(){return seed;},
+    layout(identity,value){
+      const field=`west.${identity}`;
+      if(value && find(identity)?.pad===1 && !stale){
+        try{localStorage.setItem(key(field),JSON.stringify(value));}catch{return null;}
+      }
+      return load(field)==="briefing"?"briefing":"studio";
+    },
     get inspecting(){return dialog.open;},
     attach(controls){flight=controls;},
     save(point){sessionStorage.setItem(key("return"),JSON.stringify({...point,seed}));}};

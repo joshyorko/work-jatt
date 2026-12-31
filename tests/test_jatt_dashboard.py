@@ -37,6 +37,7 @@ class DashboardTest(unittest.TestCase):
             pages = (
                 "/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js",
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
+                "/places.js", "/west-landing.js", "/west-interior.js", "/west-interior.js?retry=1",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
                 "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",
