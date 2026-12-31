@@ -62,7 +62,7 @@ function workspaceDirectory(){
     entries.replaceChildren();
     flight?.resume();
   };
-  let remote;
+  let remote,paused;
   function open(identity,location){
     if(identity && !find(identity))return;
     remote=location;
@@ -77,7 +77,7 @@ function workspaceDirectory(){
   function render(){
     const row=find(selected),machine=machines.find(m=>m.identity===selected);
     const launching=job?.action==="launch" && job.busy && job.workspace;
-    const next=JSON.stringify([rows,machine,busy,stale,launching,job?.message]);
+    const next=JSON.stringify([rows,machine,busy,stale,launching,job?.message,paused]);
     if(signature===next)return;
     signature=next;
     const focused=document.activeElement;
@@ -96,7 +96,8 @@ function workspaceDirectory(){
       for(const control of entries.querySelectorAll("button,select,a"))
         control.dataset.focus=control.getAttribute("aria-label") || control.textContent;
     }else{
-      if(stale)entries.append(node("p","Stale inventory. Waiting for a connection."));
+      if(paused)entries.append(node("p","Machine checks are paused. Return to Machines and choose Load machines to see workspaces."));
+      else if(stale)entries.append(node("p","Stale inventory. Waiting for a connection."));
       if(launching && !rows.some(r=>r.id===launching))entries.append(node("p",`${launching} · Launching`));
       if(!rows.length && !launching && !stale)entries.append(node("p",`No verified ${label()} workspaces.`));
       for(const item of rows){
@@ -117,7 +118,8 @@ function workspaceDirectory(){
     }
     if(focusKey)([...entries.querySelectorAll("[data-focus]")].find(c=>c.dataset.focus===focusKey && !c.disabled) || el("bay-close")).focus();
   }
-  function update(active,inventory,operation,locked,disconnected){
+  function update(active,inventory,operation,locked,disconnected,localOnly=false){
+    paused=localOnly;
     if(active!==profile){
       if(dialog.open)dialog.close();
       flight?.exit();
@@ -157,7 +159,7 @@ function workspaceDirectory(){
       if(value){
         try{localStorage.setItem(key(field),JSON.stringify(value));}catch{return null;}
       }
-      return load(field,identity?load('voyage.tower',{}):{});
+      return load(field,{});
     },
     layout(identity,value){
       const field=`west.${identity}`;

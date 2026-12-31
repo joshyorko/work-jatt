@@ -416,7 +416,8 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     show("flight-state",sample.mode);
     const lap=sample.course;
     const touch=w<720||window.matchMedia?.("(pointer:coarse)").matches;
-    show("flight-hint",sample.orbit?(touch?"Orbit · Tap Orbit to follow":"Orbit · Double-click to follow"):
+    show("flight-hint",sample.falling?(touch?"Tap Lift or Brake to catch":"Space to catch · X to brake"):
+      sample.orbit?(touch?"Orbit · Tap Orbit to follow":"Orbit · Double-click to follow"):
       sample.air?"":touch?"Hold Lift to take off":"Hold Space to lift   ·   Drag to steer   ·   C for precision");
     show("gate-score",lap?(lap.complete?"Course complete":lap.count+" / "+lap.total+" gates")+
       "   ·   "+lap.elapsed.toFixed(1)+" s":"");

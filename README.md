@@ -34,6 +34,14 @@ Skyport is Work-JATT’s optional 3D view of your workspaces in Yorko Bay.
 Choose **Enter Skyport** next to **Machines** to start on Yorko Tower’s
 observation deck or resume your last landing.
 
+To open Skyport immediately in a regular Git checkout, create an empty
+`.git/jatt-skyport-first` file at the project root and use **Restart JATT**
+when jobs and connected sessions are finished. This local preference pauses
+machine discovery and forward restoration at startup. Choose **Machines**
+then **Load machines & reconnect forwards** to enable the usual monitor for
+that run. Open `http://127.0.0.1:18763/#machines` to skip the automatic entry.
+Remove the preference and restart to restore the default launch behavior.
+
 Choose **Destinations** next to **Machines** to inspect a workspace without
 flying. Check the profile and workspace ID before opening a tool. **Open T3**
 and **Open Webtop** open connected services in a new tab. If the desktop is
@@ -51,9 +59,26 @@ and choose **Use console**. Back out the same way. You can also open
 * On a roof, choose **Inspect**. **F** uses the nearby console, inspects a
   destination or opens the list. A shared roof lists its workspaces by ID.
   Landing never opens a tool. **Escape** closes inspection first.
-* **Tower** or **Home** returns to the launch pad. **Close** returns to JATT.
+* **Tower** or **Home** returns to the launch pad. **Machines** returns to JATT.
   Reopening the deck in this tab restores the suit, camera and last valid
   landing for the profile. A missing destination resets the trip.
+
+#### Optional Passage journeys
+
+With a compatible local Ascent installation, choose **Infinity** on Yorko
+Tower. Walk forward and choose **Equip 85**. Back away during fitting to
+reverse it. Choose **Form Longwing** for orbit or **Form Nautilus** for the
+submerged station. Board, choose **Engage drive**, then **Dock** at arrival.
+**Walk cabin** pauses travel. **Take helm** returns to the controls. Reboard
+and engage drive to return. **Exit to deck** closes the scene at any time.
+**Arc Fabricator** changes finishes and fits paired vanes for Nautilus.
+
+Free exploration works without loading machines. Only a verified destination
+offers **Inspect workspace** at a station console. The host dashboard checks
+the identity before showing tools. Local progress is separate per profile
+and destination. The scene runs in a dedicated browser worker and loads only
+allowlisted, hash-checked resources. Missing parts can disable an individual
+journey or the entire scene. The regular Skyport flight remains available.
 
 #### West workspace
 
@@ -88,7 +113,10 @@ to switch pilots, or up and down to turn. With Ascent connected, the armory
 opens on Mark 85 and **Deploy** cycles Pulse, Prism, Nova and unarmed.
 
 Choose **Fly** in the armory to enter Skyport. Hold **Space** or **Lift** to leave
-the roof. Release the controls to hover. Tap a direction to nudge the suit
+the roof. Or sprint off the edge with **Shift + W**, then tap **Space** to
+catch, press **X** to brake or release and press **Shift** again to boost.
+An automatic catch protects the last few metres. In powered flight, release
+the controls to hover. Tap a direction to nudge the suit
 or hold it to accelerate. Hold **C** to line up a rooftop landing, then hold
 **Q** to descend. Over water, the suit skims the surface.
 

@@ -32,8 +32,9 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
     if(data.error)return fail();
     clearTimeout(timeout);ready=true;busy=false;
     const row=bay.find(identity);
-    title.textContent=`${data.title} · ${bay.label} · ${row?.id||'No verified destination'}${unsaved?' · Unsaved':''}`;
-    hint.textContent=data.hint;
+    const label=`${data.title} · ${bay.label} · ${row?.id||'Free exploration'}${unsaved?' · Unsaved':''}`;
+    if(title.textContent!==label)title.textContent=label;
+    if(hint.textContent!==data.hint)hint.textContent=data.hint;
     const next=JSON.stringify(data.actions);
     if(next!==signature){
       controls.replaceChildren();signature=next;primary=null;
@@ -60,7 +61,7 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
       if(view.dataset.milestone!==milestone){view.dataset.milestone=milestone;flush();}
     }
     if(pending&&performance.now()-lastWrite>300)flush();
-    view.dataset.phase=data.save.phase;
+    if(view.dataset.phase!==saved.phase)view.dataset.phase=saved.phase;
     view.dispatchEvent(new CustomEvent('skyport:voyage',{bubbles:true,detail:data.stats}));
   }
   function start(id){

@@ -108,8 +108,8 @@ function surroundings(scene){
 async function create({surface,width,height,reduced,saved,destination}){
   self.innerWidth=width;
   const features=await (await fetch('/scene/features.json')).json();
-    if(!features.suit)throw Error('Incompatible');
-  if(!destination)features.wing=features.sub=false;
+  if(!features.suit)throw Error('Incompatible');
+  features.destination=destination;
   const trip=tripState(saved,features),{v}=trip;
   const [{pilot},motion,systems,forms]=await Promise.all([
     import('/scene/suit.js'),import('/scene/motion.js'),import('/scene/systems.js'),import('/scene/forms.js')]);

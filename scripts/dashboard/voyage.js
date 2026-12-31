@@ -22,7 +22,7 @@ export function tripState(saved,features){
   let speed=0,form=v.phase==='tower'?0:1,auto=false;
   const sea=()=>v.route==='sub';
   const route=()=>sea()?'Nautilus':'Longwing';
-  const location=()=>sea()?'Submerged workspace':'Orbital workspace';
+  const location=()=>`${sea()?'Submerged':'Orbital'} ${features.destination?'workspace':'station'}`;
   const near=()=>Math.hypot(v.x,v.z)<2.95;
   const terminal=()=>Math.hypot(v.stationX,v.stationZ+2.55)<2.4;
   const helm=()=>{v.walk=false;v.eyeX=0;v.eyeZ=-.3;v.pan=v.nod=0;};
@@ -99,9 +99,10 @@ export function tripState(saved,features){
       hint=`${v.phase==='folding'?'Returning to suit':'Assembly'} · ${Math.round(form*100)}%`;
     }else if(v.phase==='station'){
       title=location()+' · '+finish;
-      if(terminal())add('inspect','Inspect workspace');
+      if(terminal()&&features.destination)add('inspect','Inspect workspace');
       add('return','Reboard '+route());
-      hint=terminal()?'Console linked · Inspect to see tools':'Walk to the illuminated console · WASD or stick';
+      hint=!features.destination?'Free exploration · Reboard to return to the Tower':
+        terminal()?'Console linked · Inspect to see tools':'Walk to the illuminated console · WASD or stick';
     }else{
       const out=v.phase==='outbound';
       title+=` · ${out?location():'Yorko Tower'} · ${Math.round((out?v.distance:1-v.distance)*100)}%`;

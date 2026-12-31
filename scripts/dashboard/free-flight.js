@@ -69,7 +69,7 @@ export function flightSession(world,profile,saved) {
       if(horizontal || vertical)steer(horizontal*change,vertical*change*.76,keys.has("KeyO")||parked);
       look+=wrap(orbit-look)*(-Math.expm1(-15*dt));
       high=damp(high,tilt,15,dt);
-      input.yaw=yaw=damp(yaw,aim,16,dt);
+      input.yaw=yaw=damp(yaw,aim,22,dt);
       input.pitch=pitch=damp(pitch,angle,14,dt);
     });
     s.look=wrap(yaw-s.yaw)+.65*Math.sin(look);
@@ -81,7 +81,7 @@ export function flightSession(world,profile,saved) {
     if(destination && world.pads[s.pad]===destination)destination=null;
     s.guided=!!destination;
     if(s.pad>=0)s.save={...s.pos,yaw,pitch,zoom,orbit,tilt,parked};
-    s.mode=brake?"Braking":precision?"Precision":!s.air?"On deck":s.boost?"Boost":coast?"Coast":
+    s.mode=s.falling?"Free fall":brake?"Braking":precision?"Precision":!s.air?"On deck":s.boost?"Boost":coast?"Coast":
       s.ground===0 && s.height<1.1?"Skimming":
       s.forward>7?"Cruise":s.vertical>1?"Climb":s.vertical<-1?"Descent":"Hover";
     return s;
@@ -189,8 +189,8 @@ function exhaust(root){
     material.uniforms.time.value=s.time;
     material.uniforms.tint.value.setRGB(...color);
     outlets.forEach(({mesh,glow},i)=>{
-      mesh.visible=glow.visible=s.air;
-      if(!s.air)return;
+      mesh.visible=glow.visible=s.air&&!s.falling;
+      if(!mesh.visible)return;
       const {sole,palm,tip}=i<2?pose.feet[i]:pose.palms[i-2];
       const center=sole||palm;
       axis.subVectors(tip,center).normalize();

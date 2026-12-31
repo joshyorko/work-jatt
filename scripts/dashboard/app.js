@@ -213,7 +213,7 @@ function draw() {
   el("live").classList.toggle("offline", reconnecting || !!errors?.length);
   syncIDE(profile);
   bay??=workspaceDirectory();
-  bay.update(profile,machines,job,busy,reconnecting || loading || errors?.includes(profile));
+  bay.update(profile,machines,job,busy,reconnecting || loading || errors?.includes(profile),state.localOnly);
   el("go").disabled = pending;
   el("build").classList.add("primary");
   const building = job?.action === "build" && job.busy;

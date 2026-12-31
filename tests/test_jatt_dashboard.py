@@ -49,6 +49,39 @@ class DashboardTest(unittest.TestCase):
                 response.read()
             spawn.assert_not_called()
 
+    def test_skyport_first_requires_explicit_authenticated_inventory_request(self):
+        app = self.server.app
+        self.assertFalse(app.snapshot()['skyportFirst'])
+        app.skyport_first = True
+        with patch.object(app, 'submit') as submit, patch.object(app, 'pair') as pair:
+            self.assertTrue(json.load(self.request('/status'))['localOnly'])
+            request = {'action': 'load-machines'}
+            for rejected in ({'action': 'pair'}, {'action': 'launch'}, dict(request, id='extra')):
+                self.assertEqual(self.request('/action', rejected).status, 403)
+            self.assertEqual(self.request('/action', request, **{'X-JATT-Token':'wrong'}).status, 403)
+            self.assertEqual(self.request('/action', request, Origin='https://example.org').status, 403)
+            self.assertFalse(app.inventory_enabled.is_set())
+            self.assertEqual(self.request('/action', request).status, 202)
+            self.assertTrue(app.inventory_enabled.is_set())
+            self.assertFalse(app.snapshot()['localOnly'])
+            submit.assert_not_called()
+            pair.assert_not_called()
+
+    def test_passage_motion_revision_is_all_or_nothing(self):
+        provider = dashboard.jatt_passage
+        files = dict(provider.MOTION_REVISION)
+        def read(root, name, pin):
+            return b'ok' if files.get(Path(name).name) == pin else None
+        with patch.object(provider, 'verified_bytes', read):
+            self.assertEqual(provider.verified(ROOT, 'suit.js'), b'ok')
+            files.pop('performance.js')
+            self.assertIsNone(provider.verified(ROOT, 'suit.js'))
+            self.assertIsNone(provider.verified(ROOT, 'motion.js'))
+            for name in ('motion.js', 'suit.js'):
+                files[name] = provider.FILES[name][1]
+                self.assertEqual(provider.verified(ROOT, name), b'ok')
+            self.assertIsNone(provider.verified(ROOT, 'performance.js'))
+
     def test_skyport_reports_only_complete_local_compatibility(self):
         with patch.object(dashboard, "ASCENT", ROOT), patch.dict(dashboard.ASCENT_FILES, {}, clear=True):
             route = "/ascent/test.js"

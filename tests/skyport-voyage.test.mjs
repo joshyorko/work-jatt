@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {restore,tripState} from '../scripts/dashboard/voyage.js';
 
-const full={suit:true,vault:true,wing:true,sub:true,workshop:true};
+const full={suit:true,vault:true,wing:true,sub:true,workshop:true,destination:true};
 const run=(trip,seconds,input={})=>{
   for(let i=0;i<seconds*60;i++)trip.advance(1/60,input);
 };
@@ -33,6 +33,16 @@ for(const route of ['wing','sub'])test(`${route}: fly, pause, reload, dock, walk
   t=tripState(t.v,full);assert.ok(choices(t).includes('inspect'));
   t.command('return');t.command('cruise');run(t,15);
   assert.equal(t.v.phase,'tower');assert.equal(t.v.finish,2);assert.equal(t.v.paired,true);
+});
+
+test('both routes work without inventory and never offer a workspace action',()=>{
+  for(const route of ['wing','sub']){
+    const t=tripState({equipped:true},{...full,destination:false});
+    t.command(route);run(t,6);t.command('board');t.command('cruise');run(t,10);t.command('dock');
+    run(t,2,{forward:1});assert.equal(t.v.phase,'station');
+    assert.deepEqual(choices(t),['return']);
+    t.command('return');t.command('cruise');run(t,15);assert.equal(t.v.phase,'tower');
+  }
 });
 
 test('unknown saves and unavailable capabilities fail closed independently',()=>{
