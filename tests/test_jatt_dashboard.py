@@ -49,6 +49,39 @@ class DashboardTest(unittest.TestCase):
                 response.read()
             spawn.assert_not_called()
 
+    def test_skyport_first_requires_explicit_authenticated_inventory_request(self):
+        app = self.server.app
+        self.assertFalse(app.snapshot()['skyportFirst'])
+        app.skyport_first = True
+        with patch.object(app, 'submit') as submit, patch.object(app, 'pair') as pair:
+            self.assertTrue(json.load(self.request('/status'))['localOnly'])
+            request = {'action': 'load-machines'}
+            for rejected in ({'action': 'pair'}, {'action': 'launch'}, dict(request, id='extra')):
+                self.assertEqual(self.request('/action', rejected).status, 403)
+            self.assertEqual(self.request('/action', request, **{'X-JATT-Token':'wrong'}).status, 403)
+            self.assertEqual(self.request('/action', request, Origin='https://example.org').status, 403)
+            self.assertFalse(app.inventory_enabled.is_set())
+            self.assertEqual(self.request('/action', request).status, 202)
+            self.assertTrue(app.inventory_enabled.is_set())
+            self.assertFalse(app.snapshot()['localOnly'])
+            submit.assert_not_called()
+            pair.assert_not_called()
+
+    def test_passage_motion_revision_is_all_or_nothing(self):
+        provider = dashboard.jatt_passage
+        files = dict(provider.MOTION_REVISION)
+        def read(root, name, pin):
+            return b'ok' if files.get(Path(name).name) == pin else None
+        with patch.object(provider, 'verified_bytes', read):
+            self.assertEqual(provider.verified(ROOT, 'suit.js'), b'ok')
+            files.pop('performance.js')
+            self.assertIsNone(provider.verified(ROOT, 'suit.js'))
+            self.assertIsNone(provider.verified(ROOT, 'motion.js'))
+            for name in ('motion.js', 'suit.js'):
+                files[name] = provider.FILES[name][1]
+                self.assertEqual(provider.verified(ROOT, name), b'ok')
+            self.assertIsNone(provider.verified(ROOT, 'performance.js'))
+
     def test_skyport_reports_only_complete_local_compatibility(self):
         with patch.object(dashboard, "ASCENT", ROOT), patch.dict(dashboard.ASCENT_FILES, {}, clear=True):
             route = "/ascent/test.js"
@@ -57,6 +90,36 @@ class DashboardTest(unittest.TestCase):
                                      ("README.md",good,True),("absent",good,False)]:
                 dashboard.ASCENT_FILES[route]=(name,pin)
                 self.assertEqual(json.load(self.request("/skyport.json")), {"ascent": ready})
+
+    def test_passage_worker_can_only_load_scene_resources(self):
+        response = self.request('/voyage-worker.js')
+        policy = response.getheader('Content-Security-Policy')
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("worker-src 'none'", policy)
+        self.assertIn('connect-src http://' + self.server.address + '/scene/ blob:', policy)
+        self.assertNotIn("'self'", policy)
+        same = {'Sec-Fetch-Site': 'same-origin'}
+        for path in ('/scene/features.json', '/scene/suit.js', '/scene/crew.glb'):
+            self.assertEqual(self.request(path).status, 403)
+            self.assertEqual(self.request(path, **{'Sec-Fetch-Site': 'cross-site'}).status, 403)
+        for name in ('../status', 'flight.js', 'index.html', 'serve.py', 'suit.js?anything'):
+            self.assertEqual(self.request('/scene/' + name, **same).status, 404)
+        with patch.object(dashboard, 'ASCENT', ROOT):
+            self.assertEqual(json.load(self.request('/scene/features.json', **same)), {})
+            self.assertEqual(self.request('/scene/suit.js', **same).status, 404)
+
+    def test_passage_pins_and_partial_features(self):
+        provider = dashboard.jatt_passage
+        for name, pin in provider.FILES.values():
+            self.assertRegex(pin, r'^[a-f0-9]{64}$')
+            self.assertFalse(Path(name).is_absolute())
+        for missing, disabled in [('longwing.js', {'wing'}), ('nautilus.js', {'sub'}),
+                                  ('helm.js', {'wing', 'sub', 'cabin'}), ('cabinet.js', {'vault'}),
+                                  ('readings.json', {'workshop'})]:
+            bad = provider.FILES[missing][1]
+            with patch.object(provider, 'verified_bytes', lambda root, name, pin: None if pin == bad else b'ok'):
+                flags = provider.capabilities(ROOT)
+                self.assertEqual({k for k, v in flags.items() if not v}, disabled)
 
     def test_local_flight_assets_are_scoped_and_verified(self):
         route = "/ascent/flight.glb"

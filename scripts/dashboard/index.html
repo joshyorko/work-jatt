@@ -33,7 +33,8 @@
   <div class="jobline"><strong id="stage" role="status"></strong><time id="elapsed"></time></div>
   <progress id="meter" max="100" aria-label="Current operation"></progress>
 </div>
-<section id="fleet"><div class="row"><h2>Machines</h2><button id="destinations" disabled>Destinations</button><button id="observation" hidden>Enter Skyport</button></div><div id="machines">Checking workspaces…</div></section>
+<section id="fleet"><div class="row"><h2>Machines</h2><button id="destinations" disabled>Destinations</button><button id="observation" hidden>Enter Skyport</button></div>
+<button id="load-machines" hidden>Load machines &amp; reconnect forwards</button><div id="machines">Checking workspaces…</div></section>
 <section class="launch"><h2>New workspace</h2>
 <form id="launch">
 
@@ -63,7 +64,7 @@
     <h2 id="armor-name" aria-live="polite"></h2>
     <p id="armor-spec"></p>
   </div>
-  <button id="armor-close" type="button" aria-label="Close armory" autofocus>Close</button>
+  <button id="armor-close" type="button" aria-label="Return to Machines" autofocus>Machines</button>
   <div class="armor-nav">
     <button id="armor-prev" type="button" aria-label="Previous armor">←</button>
     <span id="armor-index"></span>
@@ -113,12 +114,12 @@
         <dt>Level view</dt><dd>R or double-click</dd>
         <dt>Camera distance</dt><dd>Scroll</dd>
         <dt>Fine control</dt><dd>Hold C</dd>
-        <dt>Boost / coast</dt><dd>Shift / L</dd>
+        <dt>Sprint or boost / coast</dt><dd>Shift / L</dd>
         <dt>Brake</dt><dd>X</dd>
         <dt>Return to tower</dt><dd>Home</dd>
         <dt>Enter / leave West</dt><dd>G at the arch / Escape inside</dd>
       </dl>
-      <p>Release to hover. Hold Q over a rooftop to land.</p>
+      <p>Run off the edge and tap Space to catch. Release to hover. Hold Q over a rooftop to land.</p>
     </div>
     <div class="flight-data">
       <div><span id="flight-suit"></span><strong id="telemetry">0</strong> KM/H</div>
@@ -128,9 +129,15 @@
     <div id="bay-tools">
       <button id="bay-list"></button><button id="bay-interact" hidden></button>
       <button id="west-enter" hidden>Enter West</button>
+      <button id="passage" hidden>Infinity</button>
       <button id="west-layout" hidden></button><button id="west-exit" hidden>Exit to roof</button>
     </div>
     <div id="west-status" role="status" hidden></div>
+    <div id="voyage" hidden>
+      <strong id="voyage-title"></strong>
+      <div id="voyage-actions"></div>
+      <button id="voyage-close">Exit to deck</button>
+    </div>
     <div id="gate-score"></div>
     <div id="flight-controls" role="group" aria-label="Flight controls">
       <div id="stick" aria-label="Movement stick"><i></i></div>

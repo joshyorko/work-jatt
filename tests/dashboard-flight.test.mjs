@@ -15,6 +15,31 @@ const run=(craft,seconds,keys=[],hz=60)=>{
   return sample;
 };
 
+test("sprint off the roof, delay catch, boost, interrupt a bank and brake to hover",()=>{
+  for(const heavy of [false,true])for(const hz of [30,120]){
+    const craft=flightSession(city,{heavy}),sprint=['KeyW','ShiftLeft'];
+    const edge=run(craft,heavy?4.85:3.7,sprint,hz);
+    assert.ok(edge.falling && !edge.boost);
+    const fall=run(craft,.7,sprint,hz);
+    assert.ok(fall.vertical < -6 && fall.pos.y<edge.pos.y-2 && fall.forward>4);
+    const caught=run(craft,.25,[...sprint,'Space'],hz);
+    assert.ok(!caught.falling && caught.boost && caught.vertical>fall.vertical && caught.forward>30);
+    const fast=run(craft,.55,sprint,hz);assert.ok(fast.speed>55);
+    const right=run(craft,.4,[...sprint,'ArrowRight'],hz);assert.ok(right.bank<-.5);
+    const left=run(craft,.2,[...sprint,'ArrowLeft'],hz);assert.ok(left.bank>0 && left.speed>50);
+    const hover=run(craft,.4,['KeyX'],hz);assert.ok(hover.speed<.05 && Math.abs(hover.bank)<.02);
+  }
+});
+
+test("an unpowered drop arrests before the sea and a new boost catches immediately",()=>{
+  const craft=flightSession(city,{});
+  run(craft,3.8,['KeyW','ShiftLeft']);
+  assert.ok(run(craft,.2,['KeyW']).falling);
+  const boost=run(craft,1/60,['KeyW','ShiftLeft']);assert.ok(boost.boost&&!boost.falling);
+  craft.reset();run(craft,3.8,['KeyW','ShiftLeft']);
+  const safe=run(craft,7);assert.ok(!safe.falling && safe.pos.y>=safe.ground && safe.speed<.05);
+});
+
 test("short taps stabilize and precision ignores the camera's dive angle",()=>{
   for(const heavy of [false,true]){
     const craft=flightSession(city,{heavy});

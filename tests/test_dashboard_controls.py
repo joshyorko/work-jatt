@@ -24,7 +24,7 @@ class DashboardControls(unittest.TestCase):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
-        for file in ("jatt_dashboard.py", "jatt-devsy.py", "jatt_images.py", "jatt_ascent.py"):
+        for file in ("jatt_dashboard.py", "jatt-devsy.py", "jatt_images.py", "jatt_ascent.py", "jatt_passage.py"):
             shutil.copyfile(ROOT / "scripts" / file, self.scripts / file)
         self.entry = self.scripts / "jatt_dashboard.py"
         source = self.entry.read_text().replace("PORT = 18763", f"PORT = {self.port}")

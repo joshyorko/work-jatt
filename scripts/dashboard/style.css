@@ -283,6 +283,16 @@ html:has(#armory.flying[open]){overflow:hidden}
 #bay-tools #west-enter,#bay-tools #west-layout{background:#0a4345;color:#affff1;border-color:#6accbf}
 #west-status{position:absolute;top:20px;left:50%;transform:translateX(-50%);padding:10px 14px;background:#09192fec;color:#aefff0;border-radius:6px;max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #armory.inside :is(.flight-tools,.flight-data,#flight-buttons,#flight-help,#gate-score){display:none}
+#voyage-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#armory.voyaging :is(.flight-tools,.flight-data,#flight-buttons,#flight-help,#gate-score,#bay-tools,#flight-mode){display:none}
+#voyage:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(96vw,960px);pointer-events:auto}
+#voyage-title{width:100%;text-align:center;text-shadow:0 1px 5px black;color:#c4fffb;padding:7px;background:#071c2ce0;border-radius:8px;overflow-wrap:anywhere}
+#voyage-actions{display:contents}
+#voyage :is(button,select){padding:9px 12px;min-height:38px;color:#d6ffff;background:#103044ee;border:1px solid #6ab3bb;border-radius:7px;font-weight:600;max-width:100%}
+#voyage button:hover{background:#145959}
+#voyage #voyage-close{background:#162232dd}
+#armory.voyaging #flight-hint{white-space:normal;text-align:center;width:max-content;max-width:90vw}
+@media(max-width:1100px){#voyage:not([hidden]){top:61px}}
 @media(prefers-reduced-motion:no-preference){#armory.inside #flight-world{animation:enter-west .2s ease-out}}
 @keyframes enter-west{from{opacity:.45}to{opacity:1}}
 @media(max-width:720px){#west-status{top:64px;max-width:90%}#bay-tools:not([hidden]){flex-wrap:wrap}}

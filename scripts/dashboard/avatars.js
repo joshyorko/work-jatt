@@ -58,7 +58,7 @@ async function selectAvatar(T,renderer){
   if(available?.ascent===true){
     try{
       const {ascentPilot}=await import("./ascent-adapter.js");
-      return {...await ascentPilot(T,renderer),roster:ascentRoster};
+      return {...await ascentPilot(T,renderer),roster:ascentRoster,passage:available.passage===true};
     }catch{
       console.warn("Ascent changed while loading. Using the Skyport pilot.");
     }

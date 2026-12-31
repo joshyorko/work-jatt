@@ -37,6 +37,7 @@ from datetime import datetime
 
 from jatt_images import Cluster, RECIPES, build_options, selected_image
 from jatt_ascent import ASCENT_FILES, ascent_root, verified_bytes
+import jatt_passage
 
 ROOT = Path(__file__).resolve().parent
 CLI = ROOT / "jatt-devsy.py"
@@ -195,6 +196,8 @@ class Dashboard:
         self.tasks = {}
         self.refresh = threading.Event()
         self.sky = {}
+        self.skyport_first = False
+        self.inventory_enabled = threading.Event()
 
     def inspect(self):
         images, machines, errors = {}, [], []
@@ -252,6 +255,8 @@ class Dashboard:
         self.lock.notify_all()
 
     def watch(self):
+        if self.skyport_first:
+            self.inventory_enabled.wait()
         while not self.stopping:
             self.refresh.clear()
             self.inspect()
@@ -265,6 +270,7 @@ class Dashboard:
                 machines.append(dict(machine, port=self.local_port(key, "webtop"),
                                      t3=self.local_port(key, "t3"), tasks=self.tasks.get(key, {}).copy()))
             return dict(self.inventory, machines=machines, job=self.job, token=self.token,
+                        skyportFirst=self.skyport_first, localOnly=self.skyport_first and not self.inventory_enabled.is_set(),
                         ides=IDES, ideDefaults=launch["DEFAULT_IDE"],
                         sky=self.sky, revision=self.revision, instance=self.instance)
 
@@ -645,7 +651,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        if self.path == '/voyage-worker.js':
+            # No DOM, storage, nested workers, action or inventory endpoints.
+            scene = f'http://{self.server.address}/scene/'
+            policy = (f"default-src 'none'; script-src {scene}; connect-src {scene} blob:; "
+                      "img-src blob:; worker-src 'none'; frame-ancestors 'none'")
+        else:
+            policy = "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        self.send_header("Content-Security-Policy", policy)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -660,7 +673,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, b'{"app":"jatt-v1"}')
         if self.path == "/skyport.json":
             ready = all(verified_bytes(ASCENT, *item) is not None for item in ASCENT_FILES.values())
-            return self.reply(200, json.dumps({"ascent": ready}).encode())
+            info = {"ascent": ready}
+            if ready and jatt_passage.verified(ASCENT, 'suit.js') is not None:
+                info['passage'] = True
+            return self.reply(200, json.dumps(info).encode())
+        if self.path.startswith('/scene/'):
+            if self.headers.get('Sec-Fetch-Site') != 'same-origin':
+                return self.reply(403)
+            name = self.path[len('/scene/'):]
+            if name == 'features.json':
+                return self.reply(200, json.dumps(jatt_passage.capabilities(ASCENT)).encode())
+            if name in ('three.module.min.js', 'three.core.min.js', 'voyage.js'):
+                return self.reply(200, (ROOT / 'dashboard' / name).read_bytes(), 'text/javascript')
+            asset = jatt_passage.resource(ASCENT, name)
+            return self.reply(200, *asset) if asset else self.reply(404)
         service = re.fullmatch(r"/connect/([0-9a-f]{64})/(t3|webtop)/(\d{1,5})", self.path)
         if service:
             if self.headers.get("Sec-Fetch-Site") != "same-origin" or self.headers.get("Sec-Fetch-User") != "?1":
@@ -693,6 +719,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/asphalt.webp": ("asphalt.webp", "image/webp"),
                   "/pilot.js": ("pilot.js", "text/javascript"),
                   "/motion.js": ("motion.js", "text/javascript"),
+                  "/voyage-worker.js": ("voyage-worker.js", "text/javascript"),
+                  "/passage.js": ("passage.js", "text/javascript"),
                   "/civilian.js": ("civilian.js", "text/javascript"),
                   "/ascent-adapter.js": ("ascent-adapter.js", "text/javascript"),
                   "/avatars.js": ("avatars.js", "text/javascript"),
@@ -745,6 +773,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
             data = json.loads(self.rfile.read(length))
             token = self.headers.get("X-JATT-Token", "")
+            app = self.server.app
+            if app.skyport_first and not app.inventory_enabled.is_set():
+                if data != {"action": "load-machines"} or not secrets.compare_digest(token, app.token):
+                    return self.reply(403)
+                app.inventory_enabled.set()
+                return self.reply(202)
             if check_request(data) and data["action"] == "pair":
                 return self.reply(*self.server.app.pair(data, token))
             self.reply(self.server.app.submit(data, token))
@@ -858,6 +892,11 @@ def main():
     server.socket = listener
     server.address = f"{HOST}:{PORT}"
     server.app = Dashboard()
+    # A local preference keeps games offline until the user requests the
+    # regular machine monitor, including its existing forward discovery.
+    if (ROOT.parent / '.git' / 'jatt-skyport-first').is_file():
+        server.app.skyport_first = True
+        server.app.sky = local_sky()
     server.closed = threading.Event()
     with socket.socket(socket.AF_UNIX) as control:
         control.bind(control_address())

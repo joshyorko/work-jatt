@@ -285,9 +285,35 @@ function architecture(city,world,uniforms) {
       box(x,y,z,w,h,d,0x233448);
       glow(x,top-.12,z,w+.04,.07,d+.04,blue);
       if(kind==="console"){
+        box(x,bottom+.14,z,w+.04,.18,d+.04,slate);
+        for(const side of [-1,1]){
+          box(x+side*(w/2-.08),y,z,.18,h+.01,d+.04,pearl);
+          glow(x+side*(w/2-.08),top-.22,z+d/2+.025,.085,.21,.018);
+        }
         for(let i=-1;i<=1;i++){
           glow(x+i*1.25,top+.012,z,1.1,.02,.68,i?0x3d9acc:blue);
           for(let j=0;j<4;j++)glow(x+i*1.25,y+j*.1,z+d/2,.8-j*.14,.025,.02,blue);
+        }
+      }else if(w<1){
+        // Frame the opening without putting a support in the console sightline.
+        const front=z+d/2;
+        box(x,y,front,w,.93*h,.06,pearl);
+        box(x,y,front+.033,.19,.93*h,.016,slate);
+        glow(x,y+.42,front+.045,.035,2.78,.012,blue);
+        for(const side of [-1,1]){
+          for(let j=0;j<5;j++){
+            const panelZ=z-4+j*2;
+            box(x+side*(w/2+.01),y,panelZ,.02,h-.72,1.94,j%2?slate:0x344355);
+            glow(x+side*(w/2+.025),bottom+.24,panelZ,.012,.032,1.86);
+          }
+        }
+      }else if(d>1){
+        box(x,y+.06,z,w+.08,.28,d+.08,pearl);
+        for(const side of [-1,1]){
+          const edge=x+side*(w/2-.92);
+          box(edge,bottom,z,1.8,.045,d,slate);
+          glow(edge,bottom-.03,z,.055,.02,d-.6);
+          for(let j=0;j<7;j++)box(edge+side*(j-3)*.19,y,z+d/2+.06,.084,.37,.05,slate);
         }
       }
     } else if(kind==="roof"){
