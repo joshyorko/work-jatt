@@ -38,7 +38,7 @@ async function session(browser,url,{touch=false,record=false}={}){
     await click("#bay-list");
     await page.evaluate(()=>{frames.length=0;});
     await click(guided?"button:text-is('Fly to')":"button:text-is('Visit')");
-    if(!guided)await click("#bay-close");
+    if(!guided){await click("#bay-close");await wait("#turntable:focus");}
     await wait("#bay-interact:visible");
     assert.equal(await page.textContent("#altimeter"),"226");
   }
@@ -141,4 +141,4 @@ async function main(){
   }finally{demo.kill();}
 }
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={session};
+module.exports={session,interruption};
