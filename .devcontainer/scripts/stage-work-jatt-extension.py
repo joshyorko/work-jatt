@@ -40,6 +40,7 @@ content_types = """<?xml version="1.0" encoding="utf-8"?>
 files = (
     source / "package.json",
     source / "extension.js",
+    vscode.parent / "scripts/jatt_ascent.py",
     vscode / "setup-t3-workspace.sh",
     vscode / "setup-t3-workspace.py",
 )

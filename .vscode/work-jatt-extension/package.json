@@ -2,12 +2,13 @@
   "name": "work-jatt",
   "displayName": "Work JATT",
   "publisher": "jyorko",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "engines": {"vscode": "^1.85.0"},
   "extensionKind": ["workspace"],
   "main": "./extension.js",
   "contributes": {
     "commands": [
+      {"command": "workJatt.connectAscent", "title": "Work-JATT: Connect Ascent"},
       {"command": "workJatt.addProjects", "title": "T3: Add Projects"},
       {"command": "workJatt.createPairingToken", "title": "T3: Create Pairing Token"},
       {"command": "workJatt.applyTheme", "title": "T3: Apply Gainwell Nightly"}

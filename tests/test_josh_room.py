@@ -27,6 +27,8 @@ class JoshRoomStagingTests(unittest.TestCase):
         self.root = Path(self.temp.name) / "workspace with spaces"
         for folder in (".devcontainer", ".vscode"):
             shutil.copytree(ROOT / folder, self.root / folder)
+        (self.root / "scripts").mkdir()
+        shutil.copyfile(ROOT / "scripts/jatt_ascent.py", self.root / "scripts/jatt_ascent.py")
         # Fixture checks must never bootstrap tools on the workstation.
         (self.root / ".devcontainer/scripts/bootstrap-review.sh").write_text(
             "#!/usr/bin/env bash\nexit 97\n")
