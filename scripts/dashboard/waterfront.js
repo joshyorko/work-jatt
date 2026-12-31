@@ -445,10 +445,36 @@ function architecture(city,world,uniforms) {
   };
 }
 
+function infinityStation(city){
+  const base=new T.Group();base.position.set(5,106,266);city.add(base);
+  const dark=new T.MeshStandardMaterial({color:0x24394d,metalness:.6,roughness:.32});
+  const rim=new T.MeshStandardMaterial({color:0xb2c9cd,metalness:.4,roughness:.3});
+  const mint=new T.MeshBasicMaterial({color:0x5ffff3,toneMapped:false});
+  const slab=(x,y,z,w,h,d,material)=>{
+    const panel=new T.Mesh(new T.BoxGeometry(w,h,d),material);base.add(panel);panel.position.set(x,y,z);return panel;
+  };
+  slab(0,1.23,0,1.62,2.46,.45,dark);
+  for(const sign of [-1,1]){
+    slab(sign*.76,1.3,.23,.11,2.49,.12,rim);
+    slab(sign*.65,1.3,.235,.022,1.48,.026,mint);
+    const ring=new T.Mesh(new T.TorusGeometry(.245,.029,8,36),mint);
+    ring.position.set(sign*.22,1.53,.26);base.add(ring);
+    slab(sign*.53,.038,2.9,.034,.012,5.1,mint);
+  }
+  const card=new OffscreenCanvas(768,132),ctx=card.getContext('2d');
+  ctx.fillStyle='#072633';ctx.fillRect(0,0,768,132);ctx.fillStyle='#b6fff8';ctx.font='bold 88px system-ui';ctx.textAlign='center';ctx.fillText('INFINITY',384,97);
+  const map=new T.CanvasTexture(card);map.colorSpace=T.SRGBColorSpace;
+  const sign=new T.Mesh(new T.PlaneGeometry(1.4,.24),new T.MeshBasicMaterial({map,toneMapped:false}));
+  sign.position.set(0,2.23,.25);base.add(sign);
+  for(let i=0;i<6;i++)for(const side of [-1,1]){
+    slab(-4.5+i*.82+side*.14,.046,8.9-i*.79+side*.13,.34,.012,.076,mint).rotation.y=side>0?-1.48:0;
+  }
+}
+
 function landmarks(city,pads) {
   const face=new T.PlaneGeometry(1,1);
   for(const pad of pads){
-    const label=document.createElement("canvas");
+    const label=typeof document==='undefined'?new OffscreenCanvas(1024,160):document.createElement("canvas");
     label.width=1024;label.height=160;
     const ctx=label.getContext("2d");
     ctx.fillStyle="#e5fcff";ctx.textAlign="center";ctx.font="italic 900 126px system-ui";
@@ -520,9 +546,9 @@ function roof(uniforms,pad,light) {
   return deck;
 }
 
-export function waterfront(world,panorama) {
+export function waterfront(world,panorama,images) {
   const root=new T.Group(),city=new T.Group();
-  const loader=new T.TextureLoader();
+  const loader=images?{load:path=>{const texture=new T.Texture(images[path]);texture.needsUpdate=true;return texture;}}:new T.TextureLoader();
   function texture(map) {
     map.wrapS=map.wrapT=T.RepeatWrapping;
     map.colorSpace=T.SRGBColorSpace;
@@ -559,7 +585,7 @@ export function waterfront(world,panorama) {
   city.add(mountainBelt(uniforms,world.coast));
   const padLights=world.pads.map(pad=>{
     const light=new T.Color(.34,1,1.35);
-    city.add(roof(uniforms,pad,light));
+    if(!world.customTower||pad!==world.pads[0])city.add(roof(uniforms,pad,light));
     return light;
   });
   function lights(pads){
@@ -568,13 +594,14 @@ export function waterfront(world,panorama) {
       else padLights[i].setRGB(.34,1,1.35);
     });
   }
-  landmarks(city,world.pads);
+  landmarks(city,world.customTower?world.pads.slice(1):world.pads);
+  infinityStation(city);
   city.traverse(o=>o.layers.enable(1));sky.layers.enable(1);
   root.add(sky,ocean,city);
   const direction=new T.Vector3(),up=new T.Vector3(0,1,0);
   function reflect(renderer,scene,camera,s,width,height) {
-    origin.copy(s.pos);
-    origin.y+=.96;
+    if(s.pos){origin.copy(s.pos);origin.y+=.96;}
+    else origin.set(0,0,0);
     city.position.copy(origin).negate();
     ocean.position.y=-origin.y;
     sky.position.copy(camera.position);

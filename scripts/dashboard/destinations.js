@@ -1,6 +1,12 @@
 "use strict";
 
 const roofs=["Tower","West","North","East","South"];
+const skyportPlaces=[
+  ['tower','Yorko Tower','Flight deck · Yorko Bay'],
+  ['infinity','Infinity / Armory','Inside Yorko Tower · fitting station'],
+  ['sub','Underwater • Submerged Station','Nautilus · Reef galleries'],
+  ['wing','Orbit • Orbital Station','Longwing · Orbital observatory']
+];
 const signalLight={Launching:"#ffe58a",Running:"#86cbff",Connected:"#80f7d1","Task busy":"#dbafff",
   Failed:"#ff955e",Stale:"#f3cda3",Offline:"#a4adc4",Unknown:"#dadfe6"};
 
@@ -38,7 +44,61 @@ function workspaceDirectory(){
   const dialog=el("directory"),entries=el("bay-entries"),seedInput=el("bay-seed");
   let profile,seed,places,rows=[],pads,machines,busy,stale,selected,flight,signature,job;
   const key=field=>`jatt.bay.${profile}.${field}`;
+  const catalog=el('bay-places');
+  let world,confirming;
+  const storedTrip=()=>world?.runtime?load('journey',{}):load('voyage.tower',{});
+  const activeTrip=()=>['outbound','inbound','station'].includes(storedTrip()?.phase);
+  function startPlace(place,mode){
+    if(!world?.ready)return;
+    if(activeTrip() && mode!=='resume' && !confirming){
+      confirming={place,mode};renderPlaces();dialog.scrollTop=0;return;
+    }
+    if(!world.runtime&&confirming&&['tower','infinity'].includes(place)){
+      localStorage.setItem(key('voyage.tower'),JSON.stringify({...storedTrip(),phase:'tower',direct:false}));
+    }
+    dialog.close();
+    if(!flight)el('observation').click();
+    flight?.place(place,mode);
+  }
+  function renderPlaces(){
+    catalog.replaceChildren();
+    if(selected)return;
+    const add=(parent,label,action)=>{
+      const b=node('button',label);b.type='button';b.onclick=()=>{if(b.isConnected)action();};parent.append(b);return b;
+    };
+    catalog.append(node('h3','Places'));
+    const resume=()=>startPlace(storedTrip().route,'resume');
+    if(confirming){
+      const {place,mode,workspace}=confirming;
+      catalog.append(node('p','Start a new trip? This replaces your current journey. Your equipment stays with you.'));
+      add(catalog,'Resume journey',resume);
+      add(catalog,'Replace journey',()=>workspace?travelTo(workspace,mode):startPlace(place,mode));
+      add(catalog,'Cancel',()=>{confirming=null;renderPlaces();});return;
+    }
+    if(activeTrip()&&(world?.passage||world?.runtime))add(catalog,`Resume ${storedTrip().route==='sub'?'Nautilus':'Longwing'} journey`,resume);
+    for(const [id,title,detail] of skyportPlaces){
+      const item=node('div','','place');item.dataset.place=id;
+      const info=node('div');info.append(node('strong',title),node('small',detail));item.append(info);
+      const vehicle=id==='wing'||id==='sub';
+      const missing=!world?.ready?'Skyport needs WebGL 2. Check graphics acceleration and reload.':
+        vehicle&&!world.passage&&!world.runtime?'Connect a compatible local Ascent folder and restart JATT.':'';
+      add(item,'Visit now',()=>startPlace(id,'visit')).disabled=!!missing;
+      if(vehicle)add(item,'Travel by vehicle',()=>startPlace(id,'travel')).disabled=!!missing;
+      if(missing)item.append(node('small',missing,'place-warning'));
+      catalog.append(item);
+    }
+    catalog.append(node('h3','Workspaces'));
+  }
   const find=identity=>rows.find(r=>r.identity===identity);
+  function travelTo(identity,guided){
+    const row=find(identity);
+    if(!row)return open();
+    if(flight&&world?.runtime&&activeTrip()&&!confirming){
+      confirming={workspace:identity,mode:guided};renderPlaces();dialog.scrollTop=0;return;
+    }
+    if(flight&&row.signal!=='Stale')flight.visit(row,guided);
+    if(guided)dialog.close();else open(identity);
+  }
   const label=()=>profile==="work"?"Work":"Personal";
   function load(field,fallback){
     try{return JSON.parse(localStorage.getItem(key(field))) ?? fallback;}
@@ -67,6 +127,8 @@ function workspaceDirectory(){
     if(identity && !find(identity))return;
     remote=location;
     selected=identity;
+    confirming=null;
+    renderPlaces();
     signature=null;
     el("bay-feedback").textContent="";
     seedInput.value=seed;
@@ -111,8 +173,8 @@ function workspaceDirectory(){
         const info=node("div");
         info.append(node("strong",item.id),node("small",`${roofs[item.pad]} roof · ${item.signal}`,item.signal==="Failed"?"error":""));
         line.append(info);
-        if(flight)action("Fly to",()=>{dialog.close();flight.visit(item,true);});
-        action(flight?"Visit":"Inspect",()=>{flight?.visit(item,false);open(item.identity);});
+        if(flight&&item.signal!=='Stale')action("Fly to",()=>travelTo(item.identity,true));
+        action(flight?"Visit":"Inspect",()=>travelTo(item.identity,false));
         entries.append(line);
       }
     }
@@ -152,7 +214,9 @@ function workspaceDirectory(){
     try{saved=JSON.parse(sessionStorage.getItem(key("return")));}catch{return;}
     if(saved?.seed===seed && (!saved.pad || find(saved.identity)?.pad===saved.pad))return saved;
   }
-  return {update,open,find,restore,get pads(){return pads;},get label(){return label();},get seed(){return seed;},
+  return {update,open,find,restore,get pads(){return pads;},get label(){return label();},get seed(){return seed;},get profile(){return profile;},
+    setWorld(value){if(world===value)return;world=value;if(dialog.open)renderPlaces();},
+    load,store(field,value){try{localStorage.setItem(key(field),JSON.stringify(value));return true;}catch{return false;}},
     voyage(identity,value){
       if(identity&&(stale || !find(identity)))return null;
       const field=`voyage.${identity||'tower'}`;

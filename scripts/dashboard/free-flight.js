@@ -45,6 +45,10 @@ export function flightSession(world,profile,saved) {
     destination=world.pads[index];
     aim=yaw=Math.atan2(-destination.x,world.start.z-destination.z);
   }
+  function station(){
+    reset();
+    player=handling(profile,world,new T.Vector3(world.fitting.x,world.start.y,world.fitting.z+2));
+  }
   if(saved && [saved.x,saved.y,saved.z,saved.yaw,saved.pitch,saved.zoom,saved.orbit,saved.tilt].every(Number.isFinite)
      && world.canStand(saved)){
     player=handling(profile,world,new T.Vector3().copy(saved),saved.yaw);
@@ -86,7 +90,7 @@ export function flightSession(world,profile,saved) {
       s.forward>7?"Cruise":s.vertical>1?"Climb":s.vertical<-1?"Descent":"Hover";
     return s;
   }
-  return {keys,stick,steer,recenter,reset,travel,advance,isOrbiting:()=>parked,
+  return {keys,stick,steer,recenter,reset,travel,station,advance,isOrbiting:()=>parked,
     cancel(){destination=null;},
     zoom(delta){zoom=clamp(zoom*Math.exp(delta*.001),.75,1.82);}};
 }
@@ -296,6 +300,7 @@ export function freeFlight(renderer,scene,sky,seed) {
       }
       if(!lap){
         const desk=world.consoleDesk;
+        s.atInfinity=s.pad===0&&Math.hypot(s.pos.x-world.fitting.x,s.pos.z-world.fitting.z)<2.55;
         s.atConsole=s.pad===0 && Math.hypot(s.pos.x-desk.x,s.pos.z-desk.z)<3.8;
         s.markers=world.pads.map((p,i)=>{
           const target=new T.Vector3().copy(i?p:desk);

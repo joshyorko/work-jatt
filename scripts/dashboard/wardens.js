@@ -86,7 +86,7 @@ function warders(surface,redraw=()=>{}) {
       y:y-(tall-size)/2+dx*Math.sin(angle)+dy*Math.cos(angle)});
     return {core:screen(cx,cy),hands:hands.map(p=>screen(p.x*span*.5,-p.y*span*.5))};
   }
-  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get roster(){return studio?.roster;},get passage(){return studio?.passage;},get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
+  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get roster(){return studio?.roster;},get passage(){return studio?.passage;},get runtime(){return studio?.runtime;},get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
 }
 async function stage(redraw,report) {
   const [T,{flightDeck},{pilot,flypast},{freeFlight}]=await Promise.all([
@@ -207,7 +207,7 @@ async function stage(redraw,report) {
     }
     return {source:renderer.domElement,core,hands:hands.map(p=>p.project(camera)),feet};
   }
-  return {render,light,deck,pilot:name=>pilot(WARDENS[name],avatar.physics),fly,sample,roster:avatar.roster,passage:avatar.passage,ready:()=>!lost && !!environment};
+  return {render,light,deck,pilot:name=>pilot(WARDENS[name],avatar.physics),fly,sample,roster:avatar.roster,passage:avatar.passage,runtime:avatar.runtime,ready:()=>!lost && !!environment};
 }
 
 // A private, local turntable. It shares the landscape renderer and has no job controls.
@@ -228,17 +228,25 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     voyage?.dispose();voyage=null;
     if(craft)release();
   }
-  el("passage").onclick=async()=>{
+  async function passage(place,mode){
     if(!armors.passage||!craft||opening||voyage||position.pad!==0||position.course)return;
     release();
     const ticket=opening={};
     try{
       const {openPassage}=await import("./passage.js");
       if(opening!==ticket||position.pad!==0||position.course||bay.inspecting)return;
-      voyage=openPassage({dialog,canvas,bay,release,reduced,exit(){stopVoyage();canvas.focus();paint();}});
+      voyage=openPassage({dialog,canvas,bay,release,reduced,place,mode,exit(home){stopVoyage();if(home)launchPad(false);canvas.focus();paint();}});
     }catch{if(opening===ticket)el("passage").textContent="Retry Infinity";}
     finally{if(opening===ticket)opening=null;}
-  };
+  }
+  el('passage').onclick=()=>passage();
+  function visitPlace(place,mode){
+    launchPad(false);
+    if(place==='tower')return;
+    craft.station();paint();
+    if(place==='infinity')return;
+    passage(place,mode);
+  }
   const flightKeys={KeyQ:"ControlLeft",KeyE:"Space",ShiftRight:"ShiftLeft",ControlRight:"ControlLeft"};
   const held=new Set();
   const inputs=[...el("flight-controls").querySelectorAll("button")];
@@ -345,6 +353,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   function navigation(s,w,h,show){
     position=s;
     el("passage").hidden=!armors.passage || s.pad!==0 || !!s.course || s.guided;
+    if(armors.passage)show('passage',s.atInfinity?'E · Use Infinity':'Infinity');
     el("bay-tools").hidden=!!s.course;
     if(s.course)return;
     const here=bay.pads[s.pad]?.items || [];
@@ -358,8 +367,9 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     show("bay-list",`${bay.label} · Destinations`);
     if(!interact.hidden)show("bay-interact",s.atConsole?"Use console":row?`Inspect ${row.id}`:`${roofs[s.pad]} roof · ${here.length} workspaces`);
     if(s.guided && row)show("flight-hint",`${roofs[row.pad]} · ${row.id} · Brake to cancel`);
+    else if(s.atInfinity)show('flight-hint',armors.passage?'E · Open Infinity':'E · Open armory');
     else if(s.atConsole)show("flight-hint","Console · Back out to the deck");
-    else if(s.pad===0)show("flight-hint",w<720?"Stick to walk · Hold Lift to fly":"WASD to walk · Space to fly · F for destinations");
+    else if(s.pad===0)show("flight-hint",w<720?"Follow the cyan trail to Infinity":"WASD to walk · Follow the cyan trail to Infinity · Space to fly");
     else if(here.length && row)show("flight-hint",`${roofs[s.pad]} roof · ${row.signal} · ${w<720?"Tap Inspect":"F to inspect"}`);
     if(s.pad===1 && row && s.threshold!==undefined){
       show("flight-hint",west.pending?"Opening West…":west.failed?"Room unavailable · Safe on the roof":
@@ -453,11 +463,16 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   fly.onclick=()=>{
     if (craft) {leaveCourse();select(0);return;}
     if(!armors.ready)return;
+    if(armors.runtime&&bay&&!dialog.classList.contains('compatibility')){
+      cancelAnimationFrame(frame);observer.disconnect();
+      launchPlayer({dialog,bay,armors,roster,release:()=>{dialog.classList.add('compatibility');fly.click();}});
+      return;
+    }
     const saved=bay?.restore();
     destination=saved?.identity;
     craft=armors.fly(roster[index][0],bay?.seed,saved);
     if(bay)craft.lights(bay.pads);
-    bay?.attach({visit,exit(){stopVoyage();craft.west.clear();dialog.close();},resume(){release();canvas.focus();paint();},
+    bay?.attach({visit,place:visitPlace,exit(){stopVoyage();craft.west.clear();dialog.close();},resume(){release();canvas.focus();paint();},
       refresh(){
         if(voyage&&!voyage.valid())stopVoyage();
         craft.lights(bay.pads);
@@ -476,6 +491,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     el("flight-suit").textContent=roster[index][1];
     canvas.setAttribute("aria-label",flightLabel);
     dialog.classList.add("flying");
+    el('pilot-provider').textContent=armors.roster===ascentRoster?'Skyport controls · Ascent player inactive':'Skyport · Civilian';
     el("flight-pane").hidden=false;
     fly.textContent="Armory";
     window.addEventListener("blur",release);
@@ -501,7 +517,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   }
   function paint(now) {
     cancelAnimationFrame(frame);
-    if (!dialog.open || document.hidden) return;
+    if (!dialog.open || document.hidden || dialog.classList.contains('native')) return;
     if (now!==undefined) {
       if (last!==undefined) clock+=Math.min(64,now-last);
       last=now;
@@ -633,9 +649,13 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   el("armor-prev").onclick=()=>select(-1);
   el("armor-next").onclick=()=>select(1);
   dialog.onkeydown=e=>{
+    if(dialog.classList.contains('native'))return;
     if (craft) {
-      if(voyage && ["Escape","KeyG","KeyF","KeyR","KeyH","Home"].includes(e.code)){
+      if(voyage && ["Escape","KeyE","KeyG","KeyF","KeyR","KeyH","Home"].includes(e.code)){
         e.preventDefault();if(!e.repeat)voyage.key(e.code);return;
+      }
+      if(bay&&e.code==='KeyE'&&position?.atInfinity&&!craft.west?.inside){
+        e.preventDefault();if(!e.repeat)(armors.passage?el('passage'):fly).click();return;
       }
       if(bay && e.code==="KeyG" && !e.repeat){
         e.preventDefault();
@@ -669,6 +689,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   dialog.onkeyup=e=>{if(craft)thrust(e.code,false);else if(duel)controls.key(e,false);};
   const observer=new ResizeObserver(refresh);
   dialog.onclose=()=>{
+    dialog.classList.remove('compatibility');
     observer.disconnect();cancelAnimationFrame(frame);
     leaveCourse();fly.hidden=false;
     controls.stop();

@@ -33,14 +33,14 @@ function coastline() {
   return {heights,width,segments,height};
 }
 
-export function harbor(seed=6327) {
+export function harbor(seed=6327,colliders) {
   const random=randomSource(seed),coast=coastline();
   const solids=[],lots=[],bridges=[],pads=[],cells=new Map();
   const cell=x=>Math.floor(x/72);
-  function add(x,z,w,d,bottom,top,kind,style=0) {
+  function add(x,z,w,d,bottom,top,kind,style=0,conditional=false) {
     const shape={x,z,w,d,bottom,top,kind,style};
-    solids.push(shape);
-    const box={x1:x-w/2-.76,x2:x+w/2+.76,z1:z-d/2-.76,z2:z+d/2+.76,bottom,top};
+    if(kind!=='collision')solids.push(shape);
+    const box={x1:x-w/2-.76,x2:x+w/2+.76,z1:z-d/2-.76,z2:z+d/2+.76,bottom,top,conditional};
     for(let i=cell(box.x1-10);i<=cell(box.x2+10);i++)for(let j=cell(box.z1-10);j<=cell(box.z2+10);j++){
       const id=i+10000*j;
       if(!cells.has(id))cells.set(id,[]);
@@ -67,13 +67,23 @@ export function harbor(seed=6327) {
   }
   lot(0,286,112,126,4);
   add(0,276,67,58,3,21,"glass",.2);
-  add(0,276,46,40,21,103,"glass",.02);
-  add(0,276,52,46,103,106,"deck");
+  let sight=false,consoleDesk;
+  if(colliders){
+    add(0,276,41,35,21,72,'glass',.02);
+    for(const [id,{center:[x,y,z],half:[w,h,d],when}] of Object.entries(colliders)){
+      const shape=add(x,276+z,w*2,d*2,106+y-h,106+y+h,'collision',0,when!=='always');
+      if(id==='COL_console')consoleDesk=shape;
+    }
+  }else{
+    add(0,276,46,40,21,103,"glass",.02);
+    add(0,276,52,46,103,106,"deck");
+    consoleDesk=add(8,263,4,1,106,107.3,"console");
+    add(8,265,11,10,111,111.5,"lounge");
+    for(const x of [2.7,13.3])add(x,265,.4,10,106,111,"lounge");
+    add(8,260.2,11,.4,106,107,"lounge");
+  }
   pads.push({x:0,z:276,y:106,label:"YORKO",radius:22});
-  const consoleDesk=add(8,263,4,1,106,107.3,"console");
-  add(8,265,11,10,111,111.5,"lounge");
-  for(const x of [2.7,13.3])add(x,265,.4,10,106,111,"lounge");
-  add(8,260.2,11,.4,106,107,"lounge");
+  const fitting=add(5,266,1.64,.58,106,108.55,'collision');
 
   const landmarks=[[-302,-234,226,"WEST"],[318,-528,195,"NORTH"],[512,473,128,"EAST"],[-386,614,166,"SOUTH"]];
   for(const [x,z,h,label] of landmarks){
@@ -118,9 +128,18 @@ export function harbor(seed=6327) {
 
   const empty=[];
   const vicinity=p=>cells.get(cell(p.x)+10000*cell(p.z))||empty;
-  function move(before,p,v) {
+  function floorAt(x,z,feet){
+    let level=coast.height(x,z)||null;
+    for(const b of vicinity({x,z})){
+      if(b.conditional&&!sight)continue;
+      if(x>b.x1&&x<b.x2&&z>b.z1&&z<b.z2&&feet>=b.top-.001)level=Math.max(level??-Infinity,b.top);
+    }
+    return level;
+  }
+  function move(before,p,v,native=false) {
     let floor=coast.height(p.x,p.z);
     for(const b of vicinity(p)){
+      if(b.conditional&&!sight)continue;
       if(p.x<=b.x1||p.x>=b.x2||p.z<=b.z1||p.z>=b.z2)continue;
       if(before.y>=b.top-.001){
         floor=Math.max(floor,b.top);
@@ -139,12 +158,13 @@ export function harbor(seed=6327) {
       }
     }
     const surface=floor===0?.93:floor;
-    if(p.y<surface){p.y=surface;v.y=Math.max(0,v.y);}
+    if(!native && p.y<surface){p.y=surface;v.y=Math.max(0,v.y);}
     return floor;
   }
   function clearance(origin,ray) {
     let fraction=ray.y<0?Math.min(1,(.25-origin.y)/ray.y):1;
     for(const b of vicinity(origin)){
+      if(b.conditional&&!sight)continue;
       let near=0,far=fraction;
       for(const axis of ["x","y","z"]){
         const min=axis==="y"?b.bottom-.16:b[axis+1]+.31;
@@ -172,9 +192,10 @@ export function harbor(seed=6327) {
     return pads.findIndex(p=>p.y===pos.y && Math.abs(p.x-pos.x)<=p.radius && Math.abs(p.z-pos.z)<=p.radius);
   }
   function canStand(pos){
-    return landed(pos)>=0 && !vicinity(pos).some(b=>pos.x>b.x1 && pos.x<b.x2 && pos.z>b.z1 && pos.z<b.z2 &&
+    return landed(pos)>=0 && !vicinity(pos).some(b=>(!b.conditional||sight) && pos.x>b.x1 && pos.x<b.x2 && pos.z>b.z1 && pos.z<b.z2 &&
       pos.y<b.top && pos.y+1.87>b.bottom);
   }
   const cruiseHeight=Math.max(...solids.map(s=>s.top))+8;
-  return {start,move,clearance,coast,solids,lots,bridges,pads,consoleDesk,landed,canStand,cruiseHeight};
+  return {start,move,clearance,coast,solids,lots,bridges,pads,consoleDesk,fitting,landed,canStand,cruiseHeight,
+    floorAt,customTower:!!colliders,setSight(active){sight=active;}};
 }

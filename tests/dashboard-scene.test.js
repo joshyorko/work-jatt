@@ -210,7 +210,7 @@ test("armory switches suits and rivals, cycles weapons, and cleans up on close",
   env.document.removeEventListener=()=>{};
   env.ResizeObserver=class {observe(){} disconnect(){}};
   let viewport;
-  const gallery={addEventListener(){},removeEventListener(){},insertBefore(c){viewport=c;},classList:{add(){},toggle(){},remove(){}},showModal(){this.open=true;}};
+  const gallery={addEventListener(){},removeEventListener(){},insertBefore(c){viewport=c;},classList:{add(){},toggle(){},remove(){},contains(){return false;}},showModal(){this.open=true;}};
   const casts=[];
   const keys=new Set();
   let selected;

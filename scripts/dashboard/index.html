@@ -6,6 +6,7 @@
 <title>JATT · Harvester</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/avatars.js" defer></script>
+<script src="/player-host.js" defer></script>
 <script src="/wardens.js" defer></script>
 <script src="/combat.js" defer></script>
 <script src="/sparring.js" defer></script>
@@ -98,6 +99,7 @@
   <button type="button" id="loadout" title="Cycle Ascent weapons">Deploy</button>
   <button type="button" id="flight-mode">Fly</button>
   <div id="flight-pane" hidden>
+    <span id="pilot-provider"></span>
     <div class="flight-tools">
       <button type="button" id="flight-orbit" aria-pressed="false" title="Drag to orbit without steering">Orbit</button>
       <button type="button" id="flight-home" title="Return to the roof (Home)">Tower</button>
@@ -154,6 +156,7 @@
 <dialog id="directory" aria-labelledby="directory-heading">
   <div class="row"><span class="eyebrow" id="bay-profile"></span><button id="bay-close" autofocus>Close</button></div>
   <h2 id="directory-heading">Destinations</h2>
+  <div id="bay-places"></div>
   <div id="bay-entries"></div>
   <p role="status" id="bay-feedback"></p>
   <button id="bay-back">All destinations</button>

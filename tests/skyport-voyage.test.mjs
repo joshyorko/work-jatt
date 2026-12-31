@@ -8,6 +8,18 @@ const run=(trip,seconds,input={})=>{
 };
 const choices=trip=>trip.hud({}).actions.map(([id])=>id);
 
+test('direct visits do not invent a vehicle, equipment or workspace',()=>{
+  for(const route of ['sub','wing']){
+    const features={...full,destination:false};
+    const t=tripState({finish:2},features);t.start(route,'visit');
+    assert.equal(t.v.phase,'station');assert.equal(t.v.equipped,false);
+    assert.equal(t.v.finish,2);assert.deepEqual(choices(t),['home']);
+    assert.equal(tripState(t.v,features).v.phase,'station');
+    assert.equal(tripState(t.v,{...features,[route]:false}).v.phase,'tower');
+    assert.throws(()=>tripState({},{}).start(route,'travel'));
+  }
+});
+
 test('only a fitted pilot can board, and interrupted formation resumes on the deck',()=>{
   const t=tripState({},full);
   assert.equal(t.near(),false);

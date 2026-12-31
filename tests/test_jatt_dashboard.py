@@ -39,6 +39,7 @@ class DashboardTest(unittest.TestCase):
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
                 "/places.js", "/west-landing.js", "/west-interior.js", "/west-interior.js?retry=1",
                 "/skyport.json", "/avatars.js", "/civilian.js", "/motion.js", "/ascent-adapter.js",
+                "/player-host.js", "/player-worker.js",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
                 "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",
@@ -90,6 +91,17 @@ class DashboardTest(unittest.TestCase):
                                      ("README.md",good,True),("absent",good,False)]:
                 dashboard.ASCENT_FILES[route]=(name,pin)
                 self.assertEqual(json.load(self.request("/skyport.json")), {"ascent": ready})
+
+    def test_player_is_confined_to_reviewed_scene_files(self):
+        policy = self.request('/player-worker.js').getheader('Content-Security-Policy')
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn('connect-src http://' + self.server.address + '/scene/ blob:', policy)
+        self.assertIn("worker-src 'none'", policy)
+        same = {'Sec-Fetch-Site': 'same-origin'}
+        self.assertEqual(self.request('/scene/map/harbor.js').status, 403)
+        self.assertEqual(self.request('/scene/map/harbor.js', **same).status, 200)
+        for name in ('map/app.js', 'map/../status', 'ascent/player.js', 'tower/tower.json', 'ascent/manifest.json'):
+            self.assertEqual(self.request('/scene/' + name, **same).status, 404)
 
     def test_passage_worker_can_only_load_scene_resources(self):
         response = self.request('/voyage-worker.js')

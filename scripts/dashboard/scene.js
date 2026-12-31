@@ -106,7 +106,10 @@ function landscape(canvas,directory) {
     const radius = h*(night ? .103 : .16);
     const {x:tx,base,h:th}=spire(), target=Math.max(44,th*.42);
     sunButton.hidden=!armors.ready;
-    if(directory)observation.hidden=!armors.ready;
+    if(directory){
+      observation.hidden=!armors.ready;
+      directory()?.setWorld?.(armors.ready?armors:null);
+    }
     const hit=Math.max(44,radius*2);
     Object.assign(sunButton.style,{left:sunX-hit/2+"px",top:sunY-hit/2+"px",width:hit+"px",height:hit+"px"});
     towerButton.hidden = false;

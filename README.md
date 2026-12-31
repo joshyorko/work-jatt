@@ -49,6 +49,45 @@ disconnected, choose **Connect Webtop**, then **Open Webtop** when ready.
 To start a disconnected T3 service, use the machine card. The editor picker
 shares the current profile's IDE setting with the dashboard.
 
+#### Places and connected flight
+
+**Destinations** shows Places first, even with machine checks paused. **Visit
+now** takes you straight to Yorko Tower, the Infinity fitting station, the
+submerged galleries or the orbital observatory. **Travel by vehicle** starts
+a guided trip with the appropriate module. Steer to take the helm. **Guide
+me** resumes the approach. Choose **Dock** when in range, walk around, then
+reboard for the return. **Tower** lets you end a journey. **Machines** leaves
+the journey saved; reopening restores the station or restarts the active leg.
+
+For the shared Ascent player, connect a compatible Ascent installation as
+described below. The separately supplied content directory contains the
+versioned player and optional tower exports. Set `JATT_SKYPORT_CONTENT` to
+its absolute path or put that path alone in `.git/jatt-skyport-content` in a
+regular checkout. Restart after changing content. Only reviewed manifests
+and matching files are served. Keep this directory outside the repository.
+Without the tower export, the player uses the standard Skyport deck. Without
+the player export the HUD identifies Skyport controls. If a verified player
+fails to load, check the content directory and reload or choose the explicit
+fallback. The standalone civilian needs neither connection.
+
+* Walk along the cyan markings to **Infinity**. Press **E** or tap the prompt.
+  The 14 appearance profiles share two base rigs (42 and 85). Configure up
+  to two modules and choose a finish for the 85. The loadout is stored in
+  this browser under the selected Work or Personal profile.
+* **M** opens Destinations; **T** or **Radio** opens a local tape player. Pick
+  an audio file and press Play. Online embeds are unavailable on this origin.
+  Audio stays on this device and must be selected again after reload.
+* **WASD** walks or steers, **Shift** sprints or boosts, **Space** lifts or
+  catches a fall, **X** brakes, **N** descends, **V** switches the visor and
+  **Q** orbits. Drag or use arrows to aim. **B** toggles armour.
+* In flight, **1** forms Longwing, **2** Nautilus and **3** the standard pod.
+  **F** forms or releases a craft. **C** enters the cabin, **E** stands or
+  sits. Walk back with **S** to the workbench. Stop and press **K**, then
+  **E** to cut and **E** to install the positioning fan. Use **K** at the
+  sealed Nautilus helm to deploy it. The fan lasts for the current visit.
+
+#### Skyport controls and compatibility mode
+
 In Skyport, walk with WASD or the touch stick. The console is ahead on the
 right. Walk in through the open side
 and choose **Use console**. Back out the same way. You can also open
@@ -63,7 +102,7 @@ and choose **Use console**. Back out the same way. You can also open
   Reopening the deck in this tab restores the suit, camera and last valid
   landing for the profile. A missing destination resets the trip.
 
-#### Optional Passage journeys
+#### Optional Passage journeys in compatibility mode
 
 With a compatible local Ascent installation, choose **Infinity** on Yorko
 Tower. Walk forward and choose **Equip 85**. Back away during fitting to

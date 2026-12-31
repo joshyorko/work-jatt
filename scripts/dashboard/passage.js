@@ -1,6 +1,6 @@
 // Only this host knows the selected workspace. The scene worker receives
 // motion inputs and numeric equipment state, never a workspace or action.
-export function openPassage({dialog,canvas,bay,release,reduced,exit}){
+export function openPassage({dialog,canvas,bay,release,reduced,exit,place,mode}){
   const el=id=>document.getElementById(id),panel=el('voyage'),title=el('voyage-title');
   const controls=el('voyage-actions'),hint=el('flight-hint');
   const live=()=>bay.pads.flatMap(p=>p.items).filter(r=>r.signal!=='Stale');
@@ -24,7 +24,7 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
   }
   function fail(){
     unload();title.textContent='Passage unavailable · Safe on Yorko Tower';
-    hint.textContent='Check the connected files or return to the deck.';
+    hint.textContent='Check the local Ascent folder with Connect Ascent, then restart JATT or return to the deck.';
     add('Retry',()=>start(identity));
   }
   function receive({data}){
@@ -42,7 +42,8 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
         // Inspection is a host button, never a command from content. The
         // existing card checks identity and profile again for every action.
         const button=add(text,()=>{
-          if(id==='inspect'){
+          if(id==='home'){pending={...data.save,phase:'tower',direct:false};exit(true);}
+          else if(id==='inspect'){
             if(identity&&valid()&&data.save.phase==='station'){
               flush();bay.open(identity,data.save.route==='sub'?'Submerged workspace':'Orbital workspace');
             }
@@ -76,15 +77,16 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
       current.onmessage=e=>{if(worker===current)receive(e);};
       current.onerror=()=>{if(worker===current)fail();};
       timeout=setTimeout(fail,45000);
-      current.postMessage({surface,saved:bay.voyage(id),width:canvas.clientWidth,height:canvas.clientHeight,
+      current.postMessage({surface,saved:bay.voyage(id),place,mode,width:canvas.clientWidth,height:canvas.clientHeight,
         reduced:reduced.matches,destination:!!identity},[surface]);
     }catch{fail();}
   }
   window.addEventListener('pagehide',flush);
   dialog.classList.add('voyaging');panel.hidden=false;canvas.focus();
-  el('voyage-close').onclick=exit;
+  el('voyage-close').onclick=()=>exit();
   const rows=live();
-  if(rows.length<=1)start(rows[0]?.identity);
+  if(place)start();
+  else if(rows.length<=1)start(rows[0]?.identity);
   else{
     title.textContent='Infinity · '+bay.label;hint.textContent='Select a verified workspace';
     const select=document.createElement('select');select.setAttribute('aria-label','Workspace');
@@ -92,7 +94,7 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit}){
     controls.append(select);add('Open vault',()=>start(select.value));
   }
   return {valid,dispose(){window.removeEventListener('pagehide',flush);unload();dialog.classList.remove('voyaging');panel.hidden=true;el('voyage-close').onclick=null;},
-    key(code){if(code==='Escape')exit();else if(code==='KeyG')primary?.click();},
+    key(code){if(code==='Escape')exit();else if(code==='Home')exit(true);else if(code==='KeyG'||code==='KeyE')primary?.click();},
     steer(x,y){dx+=x;dy+=y;},
     draw(dt,width,height,{keys,stick}){
       if(!ready||busy)return;

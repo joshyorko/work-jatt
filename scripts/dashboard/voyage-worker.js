@@ -105,12 +105,13 @@ function surroundings(scene){
   };
 }
 
-async function create({surface,width,height,reduced,saved,destination}){
+async function create({surface,width,height,reduced,saved,destination,place,mode}){
   self.innerWidth=width;
   const features=await (await fetch('/scene/features.json')).json();
   if(!features.suit)throw Error('Incompatible');
   features.destination=destination;
   const trip=tripState(saved,features),{v}=trip;
+  trip.start(place,mode);
   const [{pilot},motion,systems,forms]=await Promise.all([
     import('/scene/suit.js'),import('/scene/motion.js'),import('/scene/systems.js'),import('/scene/forms.js')]);
   const renderer=new T.WebGLRenderer({canvas:surface,antialias:true});

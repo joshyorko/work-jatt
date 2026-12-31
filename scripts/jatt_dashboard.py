@@ -38,6 +38,7 @@ from datetime import datetime
 from jatt_images import Cluster, RECIPES, build_options, selected_image
 from jatt_ascent import ASCENT_FILES, ascent_root, verified_bytes
 import jatt_passage
+import jatt_runtime
 
 ROOT = Path(__file__).resolve().parent
 CLI = ROOT / "jatt-devsy.py"
@@ -619,6 +620,7 @@ class Dashboard:
 # Read only the named, verified inputs from Josh's local Ascent project.
 # The private model and motion files never enter the public dashboard tree.
 ASCENT = ascent_root()
+CONTENT = jatt_runtime.content_root(ROOT.parent)
 
 
 def ascent_asset(route):
@@ -651,7 +653,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        if self.path == '/voyage-worker.js':
+        if self.path in ('/voyage-worker.js', '/player-worker.js'):
             # No DOM, storage, nested workers, action or inventory endpoints.
             scene = f'http://{self.server.address}/scene/'
             policy = (f"default-src 'none'; script-src {scene}; connect-src {scene} blob:; "
@@ -676,11 +678,18 @@ class Handler(BaseHTTPRequestHandler):
             info = {"ascent": ready}
             if ready and jatt_passage.verified(ASCENT, 'suit.js') is not None:
                 info['passage'] = True
+            if ready and CONTENT:
+                files, packs = jatt_runtime.resolve(CONTENT)
+                self.server.scene_files = files
+                info.update(packs)
             return self.reply(200, json.dumps(info).encode())
         if self.path.startswith('/scene/'):
             if self.headers.get('Sec-Fetch-Site') != 'same-origin':
                 return self.reply(403)
             name = self.path[len('/scene/'):]
+            if name.startswith(('map/', 'ascent/', 'tower/')):
+                asset = jatt_runtime.resource(name, getattr(self.server, 'scene_files', {}), ROOT / 'dashboard')
+                return self.reply(200, *asset) if asset else self.reply(404)
             if name == 'features.json':
                 return self.reply(200, json.dumps(jatt_passage.capabilities(ASCENT)).encode())
             if name in ('three.module.min.js', 'three.core.min.js', 'voyage.js'):
@@ -720,6 +729,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/pilot.js": ("pilot.js", "text/javascript"),
                   "/motion.js": ("motion.js", "text/javascript"),
                   "/voyage-worker.js": ("voyage-worker.js", "text/javascript"),
+                  "/player-worker.js": ("player-worker.js", "text/javascript"),
+                  "/player-host.js": ("player-host.js", "text/javascript"),
                   "/passage.js": ("passage.js", "text/javascript"),
                   "/civilian.js": ("civilian.js", "text/javascript"),
                   "/ascent-adapter.js": ("ascent-adapter.js", "text/javascript"),

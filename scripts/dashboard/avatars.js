@@ -58,11 +58,22 @@ async function selectAvatar(T,renderer){
   if(available?.ascent===true){
     try{
       const {ascentPilot}=await import("./ascent-adapter.js");
-      return {...await ascentPilot(T,renderer),roster:ascentRoster,passage:available.passage===true};
+      return {...await ascentPilot(T,renderer),roster:ascentRoster,passage:available.passage===true,runtime:available.player?available:null};
     }catch{
       console.warn("Ascent changed while loading. Using the Skyport pilot.");
     }
   }
   const {createPilot}=await import("./civilian.js");
   return {...createPilot(T),roster:crewRoster};
+}
+
+// Profile identity and paint are host data. The connected player owns the
+// skeleton, animation, equipment, physics and camera for every variant.
+function flightProfiles(){
+  const hex=rgb=>'#'+rgb.map(x=>Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)).toString(16).padStart(2,'0')).join('');
+  return ascentRoster.map(([id])=>{
+    const {magnetic,plate,trim,light,heavy}=WARDENS[id];
+    return {id,suit:magnetic?42:85,light:hex(light),heavy:!!heavy,
+      ...(plate?{color:hex(plate),trim:hex(trim)}:{})};
+  });
 }
