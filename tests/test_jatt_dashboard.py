@@ -322,6 +322,9 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(status['errors'], [])
             app.inspect()
             self.assertEqual(app.snapshot()['machines'][0]['id'], name)
+            with patch.dict(dashboard.launch, workspaces=Mock(side_effect=OSError('offline'))):
+                app.inspect()
+                self.assertCountEqual(app.snapshot()['errors'], dashboard.PROFILES)
             restore.assert_not_called()
 
     def test_inventory_replacement_drops_old_tasks_and_forwards(self):
