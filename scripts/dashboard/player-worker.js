@@ -157,7 +157,9 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   }
   function hud(){
     const {near,mode,pos:[x,y,z],inner,walking,shop}=frame;
-    let hint=mode==='foot'?'WASD · Walk   /   Follow the cyan trail to Infinity   /   Space · Lift':'Shift · Boost   /   X · Brake   /   V · Visor   /   M · Menu';
+    const boosting=mode==='air'&&!inner&&frame.bridge>.6&&frame.thrust>.35&&frame.brake<.1;
+    let hint=mode==='foot'?'WASD · Walk   /   Follow the cyan trail to Infinity   /   Space · Lift':
+      boosting?'':'W + Shift · Boost   /   X · Brake   /   V · Visor   /   M · Menu';
     let context=near?.id,prompt=near?.id==='rack'?'E · Open Infinity':'E · Destinations',routeLabel,next;
     if(west){context='west';prompt='E · Leave West';hint='Explore West · Walk with WASD';}
     else if(approach)hint=`Flying to ${world.pads[pad].label} · X to take over`;
@@ -198,7 +200,7 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     if(frame.counter&&!shop.fit){context='counter';prompt='K · Workbench';}
     if(shop.fit&&inner&&!walking&&frame.hydro>.95){context='counter';prompt='K · Deploy fan';}
     if(shop.open){context='tool';prompt=shop.fit?'Fan fitted':shop.blade===1?'E · Fit fan':shop.printing?'E · Reverse':'E · Cut';hint='Workbench · Escape to close';}
-    return {context,prompt,hint:notice&&frame.clock<until?notice:hint,routeLabel,next,cancel:active(trip.phase)&&!trip.direct};
+    return {context,prompt,boosting,hint:notice&&frame.clock<until?notice:hint,routeLabel,next,cancel:active(trip.phase)&&!trip.direct};
   }
   async function draw(dt,input,width,height){
     const scale=Math.min(1,1728/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));

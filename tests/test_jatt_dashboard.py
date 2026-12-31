@@ -39,7 +39,7 @@ class DashboardTest(unittest.TestCase):
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
                 "/places.js", "/west-landing.js", "/west-interior.js", "/west-interior.js?retry=1",
                 "/skyport.json", "/avatars.js", "/civilian.js", "/motion.js", "/ascent-adapter.js",
-                "/player-host.js", "/player-worker.js", "/play-menu.js", "/debug.js", "/debug-state.js",
+                "/player-host.js", "/player-worker.js", "/play-menu.js", "/engine-sound.js", "/debug.js", "/debug-state.js",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
                 "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",

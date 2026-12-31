@@ -740,6 +740,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/player-worker.js": ("player-worker.js", "text/javascript"),
                   "/player-host.js": ("player-host.js", "text/javascript"),
                   "/play-menu.js": ("play-menu.js", "text/javascript"),
+                  "/engine-sound.js": ("engine-sound.js", "text/javascript"),
                   "/debug.js": ("debug.js", "text/javascript"),
                   "/debug-state.js": ("debug-state.js", "text/javascript"),
                   "/passage.js": ("passage.js", "text/javascript"),

@@ -208,9 +208,12 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     const {pack,armoured,mode,speed,pos,trip,context}=data;
     canvas.dataset.player=armors.runtime.player;canvas.dataset.tower=data.tower;canvas.dataset.phase=trip.phase;
     canvas.dataset.profile=pack.profile||String(pack.suit);
-    const state=data.walking?'Cabin':data.inner?'Helm':mode==='foot'?'On foot':mode==='air'?'Flight':'Fall';
+    const flight=mode==='air'&&!data.inner&&!data.walking;
+    tools.engine(flight?data.thrust:0,speed);
+    const state=data.walking?'Cabin':data.inner?'Helm':mode==='foot'?'On foot':data.boosting?'Boost':mode==='air'?'Flight':'Fall';
     text($('#pilot-status'),`Ascent · ${armoured?title(pack):'Civilian'} · ${state} · ${Math.round(speed*3.6)} km/h · ${Math.round(pos[1]-1.015)} m`);
     $('#west-layout-native').hidden=!data.west;text($('#west-layout-native'),data.layout==='studio'?'Switch to briefing':'Switch to studio');
+    hint.hidden=!error&&!data.hint;
     text(hint,error||data.hint);text(route.firstElementChild,data.routeLabel||'');
     go.hidden=!data.next;text(go,data.next||'');cancel.hidden=!data.cancel;route.hidden=!data.next&&!data.cancel&&!data.routeLabel;
     use.hidden=!context;text(use,data.prompt||'E · Interact');

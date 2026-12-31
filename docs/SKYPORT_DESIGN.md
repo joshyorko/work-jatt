@@ -105,6 +105,8 @@ privately; frame-time impact; outstanding checks.**
 ```sh
 python3 -B -m unittest discover -s tests
 node --test tests/*.test.js tests/*.test.mjs
+node tests/skyport-boost.cjs
+JATT_TEST_CONNECTED=1 node tests/skyport-boost.cjs
 node tests/skyport-playtest.cjs
 JATT_TEST_CONNECTED=1 node tests/skyport-playtest.cjs
 JATT_TEST_CONNECTED=1 JATT_TEST_VOYAGE=1 node tests/skyport-playtest.cjs
@@ -118,8 +120,45 @@ must point outside the checkout. Store proof privately. Recheck cleanup.
 `JATT_TEST_VOYAGE` includes the guided dive, cabin, gallery walk and return.
 `JATT_TEST_MISSING` interrupts a required player download to check recovery.
 
+### Connected boost dependency
+
+`runtime-debug-v1` (`d56f80b57bc5`) owns connected acceleration, release,
+collision steps, pose and exhaust. It predates the progressive flight in
+Ascent `c5d9fee83283d65fa15905f5848e21b9187eefb1`. The installed pack still
+reaches about 346 m/s in two seconds. Changing the selected game folder or
+the F5 multiplier cannot reproduce the newer acceleration and glide.
+
+Connected parity requires a separately versioned, approved private export
+of that flight revision with the Skyport `createPlayer` interface, map and
+collision callbacks, both rigs, vehicles, native effects, thrust and bridge
+telemetry, and `debug` schema intact. Supply the flat v1 manifest with
+`player.js` as entry, byte counts and SHA-256 for every payload, an independently
+reviewed manifest SHA-256 and matching baseline and tuned replay fixtures.
+Pin the new digest ahead of the existing fallbacks in `scripts/jatt_runtime.py`
+only after review. Compare worker and provider on the same map, check both
+Shift keys, high-speed contacts, equipment and journeys, and retain the old
+pins. Never load an unverified checkout into the scene worker.
+
 ## Decisions and dated evidence
 
+- **2026-12-31 · boost.** Seed 6327, default tuning, Space for 0.5 s, settle
+  for 1 s, then W with either Shift. At 1, 4 and 8 s the standalone light rig
+  went from 83 / 85 / 85 to 23 / 220 / 688 m/s. Reference free flight measured
+  22 / 218 / 685 m/s. Limit forward acceleration, retain steering and active
+  braking, and shorten collision steps as speed rises. Check thrust as well
+  as speed: the plumes should contract during a fast glide. Connected captures
+  show the native boots joining; clear the generic hint during that burn.
+  Both hosts use local Web Audio driven by flight telemetry. In Chrome at
+  864 × 512, each boost check measured over 1,000 more bright pixels below
+  the boots than during release. Both checks detected audio during thrust
+  and verified pause and mute with speaker output disabled. Captures and
+  traces stay private. Fixed-clock checks do not measure frame time or human
+  impressions of handling or sound.
+- **2026-12-31 · Connect Ascent.** The T3 task uses the existing folder verifier
+  and shared local preference. Picker acceptance in an isolated home directory
+  reported the verified player and tower. Cancel, a missing folder and failed
+  verification preserve the choice. Selecting the folder never restarts JATT
+  or changes the content pins. The live T3 launch bar was not exercised.
 - **2026-12-31 · missing machines.** A Devsy workspace record can outlive its
   Harvester VM. A synthetic inventory check covers a stopped VM, an unavailable
   provider lookup, confirmed absence and reappearance. Only confirmed absence

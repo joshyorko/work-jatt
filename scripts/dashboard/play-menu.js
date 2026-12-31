@@ -1,4 +1,5 @@
 import {playtest} from './debug.js';
+import {engineSound} from './engine-sound.js';
 
 // Only mounted during a 3D visit. The dashboard and its machine dialogs
 // own their own keyboard events and continue to receive inventory updates.
@@ -7,6 +8,7 @@ export function playTools(options){
   const panel=document.createElement('dialog'),abort=new AbortController();
   panel.id='play-menu';panel.setAttribute('aria-labelledby','pause-title');document.body.append(panel);
   const debug=playtest({...options,enabled:()=>enabled()&&!panel.open&&!options.legacyTrip?.()});
+  const motor=engineSound(dialog,abort.signal,()=>enabled()&&!panel.open&&!debug.visible&&!options.legacyTrip?.());
   let page,frame,previous=[],waitForRelease=false;
   function close(){
     if(!panel.open)return;
@@ -18,15 +20,16 @@ export function playTools(options){
     b.textContent=title;small.textContent=hint;small.setAttribute('aria-hidden','true');b.append(small);b.onclick=action;panel.append(b);
   }
   function show(settings=false){
-    release();page=settings?'settings':'pause';
+    motor.update(0);release();page=settings?'settings':'pause';
     if(document.pointerLockElement)document.exitPointerLock();
     panel.innerHTML='<small>SKYPORT  /  YORKO BAY</small><h2 id="pause-title"></h2><p></p>';
     panel.querySelector('h2').textContent=settings?'Controls / Settings':'Paused';
     panel.querySelector('p').textContent=summary();
     if(settings){
       row('Back','Esc · B',()=>show());
+      row('Engine sound',motor.muted?'Off':'On',()=>{motor.toggle();show(true);});
       const text=document.createElement('p');text.className='key-guide';
-      text.textContent='WASD or stick · Walk and steer\nShift · Sprint or boost\nSpace · Lift or catch a fall\nX · Brake\nDrag or arrows · Look around\n'+
+      text.textContent='WASD or stick · Walk and steer\nW + Shift · Sprint or boost in flight\nSpace · Lift or catch a fall\nX · Brake\nDrag or arrows · Look around\n'+
         (options.provider?'N · Dive    V · Visor    T · Radio\nE · Interact or stand    C · Cabin\n1 · Longwing    2 · Nautilus    3 · Pod\nB · Suit    K · Cabin workbench':'Q · Descend    C · Precision\nE · Infinity    F · Destinations\nG · Enter or leave West');panel.append(text);
     }else{
       row('Resume','M · Start',close);
@@ -90,6 +93,6 @@ export function playTools(options){
     previous=keys;
   }
   frame=requestAnimationFrame(controller);
-  return {close,debug,get paused(){return panel.open;},get blockPad(){return panel.open||waitForRelease||debug.visible;},
+  return {close,debug,engine:motor.update,get paused(){return panel.open;},get blockPad(){return panel.open||waitForRelease||debug.visible;},
     dispose(){cancelAnimationFrame(frame);abort.abort();panel.remove();trigger.onclick=null;debug.dispose();}};
 }

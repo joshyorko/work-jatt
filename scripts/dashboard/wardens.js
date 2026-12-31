@@ -554,6 +554,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
         return;
       }
       const sample=craft.paint(dt,w,h,reduced.matches);
+      tools?.engine(sample.air&&!sample.falling?sample.drive:0,sample.speed);
       if(!sample.inside)tools?.debug.update(sample,dt,{held:[...craft.keys],pressed:[],stick:{...craft.stick}});
       if(bay && !!sample.inside!==dialog.classList.contains("inside"))indoor(!!sample.inside);
       if(sample.inside){

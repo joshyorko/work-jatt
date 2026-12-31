@@ -67,7 +67,7 @@ export function flightSession(world,profile,saved,tuning={}) {
     const brake=keys.has("KeyX"),coast=keys.has("KeyL");
     const input={forward:clamp(axis("KeyW","KeyS")+stick.y,-1,1),
       right:clamp(axis("KeyD","KeyA")+stick.x,-1,1),lift:axis("Space","ControlLeft"),
-      yaw,pitch,precision,boost:keys.has("ShiftLeft"),brake,coast};
+      yaw,pitch,precision,boost:keys.has("ShiftLeft")||keys.has("ShiftRight"),brake,coast};
     if(keys.size || stick.x || stick.y)destination=null;
     input.destination=destination;
     const s=player.advance(seconds,input,dt=>{
@@ -87,7 +87,8 @@ export function flightSession(world,profile,saved,tuning={}) {
     if(destination && world.pads[s.pad]===destination)destination=null;
     s.guided=!!destination;
     if(s.pad>=0)s.save={...s.pos,yaw,pitch,zoom,orbit,tilt,parked};
-    s.mode=s.falling?"Free fall":brake?"Braking":precision?"Precision":!s.air?"On deck":s.boost?"Boost":coast?"Coast":
+    const gliding=s.speed>28&&!destination&&!input.forward&&!input.lift&&!input.right;
+    s.mode=s.falling?"Free fall":brake?"Braking":precision?"Precision":!s.air?"On deck":s.boost?"Boost":coast||gliding?"Coast":
       s.ground===0 && s.height<1.1?"Skimming":
       s.forward>7?"Cruise":s.vertical>1?"Climb":s.vertical<-1?"Descent":"Hover";
     return s;
@@ -145,7 +146,7 @@ export function chase(world,tuning={}) {
 function exhaust(root){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
-    uniforms:{tint:{value:new T.Color()},time:{value:0}},
+    uniforms:{tint:{value:new T.Color()},time:{value:0},power:{value:0}},
     vertexShader:`
       varying vec2 point;
       void main(){
@@ -155,16 +156,16 @@ function exhaust(root){
     fragmentShader:`
       varying vec2 point;
       uniform vec3 tint;
-      uniform float time;
+      uniform float time,power;
       void main(){
         float t=point.y;
         float ripple=sin(40.*t-22.*time)*.05;
         float band=pow(.5+.5*cos(41.*t-4.*time),4.);
-        float core=exp(-abs(point.x)*7./max(.06,.87-.79*t+ripple));
+        float core=exp(-abs(point.x)*6./max(.06,.87-.79*t+ripple+.36*power));
         float edge=exp(-abs(point.x)*7.);
         float fade=smoothstep(.0,.07,t)*(1.-t)*(1.-t)*(1.-smoothstep(.52,.98,abs(point.x)));
         vec3 plume=tint*(edge*.31+core*(1.8+band)) + vec3(1.)*core*core*1.8;
-        gl_FragColor=vec4(plume,fade);
+        gl_FragColor=vec4(plume,fade*(.72+.65*power));
         #include <colorspace_fragment>
       }`
   });
@@ -194,6 +195,7 @@ function exhaust(root){
     shadow.visible=s.height<2.8 && s.ground>0;
     shadow.position.y=-.918-s.height;
     material.uniforms.time.value=s.time;
+    material.uniforms.power.value=s.drive;
     material.uniforms.tint.value.setRGB(...color);
     outlets.forEach(({mesh,glow},i)=>{
       mesh.visible=glow.visible=s.air&&!s.falling;
@@ -205,11 +207,11 @@ function exhaust(root){
       normal.crossVectors(right,axis);
       mesh.quaternion.setFromRotationMatrix(basis.makeBasis(right,axis,normal));
       const jet=(i<2?1:.58)*(.52+s.drive+.15*s.brake);
-      mesh.scale.set(.265*jet,(.74+.64*s.drive)*jet,1);
+      mesh.scale.set((.265+.14*s.drive)*jet,(.74+.82*s.drive)*jet,1);
       mesh.position.copy(center);
       glow.position.copy(center).addScaledVector(axis,.042);
       glow.quaternion.copy(camera.quaternion);
-      glow.scale.setScalar(.44*jet);
+      glow.scale.setScalar((.44+.18*s.drive)*jet);
     });
   };
 }

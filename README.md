@@ -73,6 +73,12 @@ the player export the HUD identifies Skyport controls. If a verified player
 fails to load, check the content directory and reload or choose the explicit
 fallback. The standalone civilian needs neither connection.
 
+To boost, **hold Space to lift**, then hold **W + either Shift** in flight.
+Release to coast and press **X** to brake. Standalone builds speed over several
+seconds. Connected acceleration depends on the verified player pack; selecting
+a newer game folder alone does not update it. To mute the local engine sound
+for this visit, choose **M → Controls / Settings → Engine sound**.
+
 * Walk along the cyan markings to **Infinity**. Press **E** or tap the prompt.
   The 14 appearance profiles share two base rigs (42 and 85). Configure up
   to two modules and choose a finish for the 85. The loadout is stored in

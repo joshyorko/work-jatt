@@ -15,6 +15,47 @@ const run=(craft,seconds,keys=[],hz=60)=>{
   return sample;
 };
 
+test('level boost builds over several seconds on either Shift; coasting cuts power before speed',()=>{
+  for(const hz of [30,60,144])for(const shift of ['ShiftLeft','ShiftRight']){
+    const craft=flightSession(city,{}),keys=['KeyW',shift];
+    const deck=run(craft,.25,[shift],hz);
+    assert.ok(!deck.air&&!deck.boost&&!deck.speed);
+    run(craft,.5,['Space'],hz);
+    const hover=run(craft,1,[],hz);
+    const start=run(craft,1,keys,hz),build=run(craft,3,keys,hz);
+    const fast=run(craft,4,keys,hz),held=run(craft,1,keys,hz);
+    assert.ok(start.speed>18&&start.speed<26&&build.speed>205&&build.speed<230);
+    assert.ok(fast.speed>670&&held.speed>=fast.speed&&held.speed<700);
+    assert.ok(hover.drive<start.drive&&start.drive<build.drive&&build.drive<held.drive&&held.drive>.95);
+    const release=run(craft,1,[],hz);
+    assert.equal(release.mode,'Coast');
+    assert.ok(!release.boost&&release.speed>490&&release.speed<540&&release.drive<.22);
+    const stop=run(craft,.6,['KeyX'],hz);
+    assert.ok(stop.speed<.01&&stop.air);
+    const cruise=run(craft,4,['KeyW'],hz);
+    assert.ok(cruise.speed>73&&cruise.speed<75&&!cruise.boost&&cruise.drive<.6);
+    const resumed=run(craft,.5,keys,hz);
+    assert.ok(resumed.boost&&resumed.speed>95&&resumed.speed<115&&resumed.drive>cruise.drive);
+  }
+});
+
+test('maximum F5 boost still resolves thin contacts during a long frame',()=>{
+  let peak=0,hit=false;
+  const wall=-2800;
+  const world={start:new Vector3(0,0,0),move(before,pos,vel){
+    peak=Math.max(peak,vel.length());
+    if(pos.z<wall&&pos.z>wall-1.52){hit=true;pos.z=wall;vel.z=0;}
+    return 0;
+  }};
+  const craft=handling({},world,undefined,0,{boost:2,acceleration:2});
+  craft.advance(.15,{lift:1});
+  for(let i=0;i<40;i++){
+    const s=craft.advance(.15,{forward:1,boost:true});
+    assert.ok(s.pos.z>=wall);
+  }
+  assert.ok(hit&&peak>1200);
+});
+
 test("sprint off the roof, delay catch, boost, interrupt a bank and brake to hover",()=>{
   for(const heavy of [false,true])for(const hz of [30,120]){
     const craft=flightSession(city,{heavy}),sprint=['KeyW','ShiftLeft'];
@@ -71,7 +112,9 @@ test("slow and fast display cadences follow the same curved flight",()=>{
     const pass=run(craft,1.5,["KeyW","ShiftLeft"],hz);
     assert.ok(pass.pos.x>70 && pass.speed>60);
     const hover=run(craft,.6,["KeyX"],hz);
-    assert.ok(hover.speed<.05 && hover.pos.distanceTo(pass.pos)<6);
+    assert.ok(hover.speed<.05);
+    // Same braking gain, longer stopping distance at the higher entry speed.
+    assert.ok(Math.abs(hover.pos.distanceTo(pass.pos)-pass.speed/26)<.01);
     return hover.pos;
   }
   const initial=flight(120);
