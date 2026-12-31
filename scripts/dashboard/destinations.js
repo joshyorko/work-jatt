@@ -62,8 +62,10 @@ function workspaceDirectory(){
     entries.replaceChildren();
     flight?.resume();
   };
-  function open(identity){
+  let remote;
+  function open(identity,location){
     if(identity && !find(identity))return;
+    remote=location;
     selected=identity;
     signature=null;
     el("bay-feedback").textContent="";
@@ -82,7 +84,7 @@ function workspaceDirectory(){
     const focusKey=entries.contains(focused) && focused.dataset.focus;
     entries.replaceChildren();
     el("bay-profile").textContent=`Skyport · Yorko Bay · ${label()}`;
-    el("directory-heading").textContent=row?`${roofs[row.pad]} roof · ${row.signal}`:"Destinations";
+    el("directory-heading").textContent=row?`${remote||roofs[row.pad]+" roof"} · ${row.signal}`:"Destinations";
     el("bay-map").hidden=!!flight || !!row;
     el("bay-back").hidden=!row;
     if(row){
@@ -149,6 +151,14 @@ function workspaceDirectory(){
     if(saved?.seed===seed && (!saved.pad || find(saved.identity)?.pad===saved.pad))return saved;
   }
   return {update,open,find,restore,get pads(){return pads;},get label(){return label();},get seed(){return seed;},
+    voyage(identity,value){
+      if(identity&&(stale || !find(identity)))return null;
+      const field=`voyage.${identity||'tower'}`;
+      if(value){
+        try{localStorage.setItem(key(field),JSON.stringify(value));}catch{return null;}
+      }
+      return load(field,identity?load('voyage.tower',{}):{});
+    },
     layout(identity,value){
       const field=`west.${identity}`;
       if(value && find(identity)?.pad===1 && !stale){
