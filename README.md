@@ -30,6 +30,9 @@ once to pick up automatic refresh.
 
 ### Yorko Tower
 
+See [Skyport design and playtesting](docs/SKYPORT_DESIGN.md) for the player
+contract, regression checklist and decision log.
+
 Skyport is Work-JATT’s optional 3D view of your workspaces in Yorko Bay.
 Choose **Enter Skyport** next to **Machines** to start on Yorko Tower’s
 observation deck or resume your last landing.
@@ -74,7 +77,16 @@ fallback. The standalone civilian needs neither connection.
   The 14 appearance profiles share two base rigs (42 and 85). Configure up
   to two modules and choose a finish for the 85. The loadout is stored in
   this browser under the selected Work or Personal profile.
-* **M** opens Destinations; **T** or **Radio** opens a local tape player. Pick
+* With Tower 3 installed, walk through the open door on the right to find
+  Infinity. The displays and the Fabricator farther inside also open gear
+  settings. Walk left from spawn onto the lift and press **E** to reach the
+  marine bay. At the quay, choose **Destinations → Underwater → Travel by
+  vehicle** to form Nautilus outside the bay. Use the lift again to go up.
+* **M**, controller **Start** or **Menu** pauses local play. **Esc** or **B**
+  goes back. Choose **Places** or use **Destinations** directly. Choose **Debug**
+  or press **F5** during play to compare temporary tuning. Changing a setting
+  pauses progress saves until you leave Skyport. Presets are opt-in.
+* **T** or **Radio** opens a local tape player. Pick
   an audio file and press Play. Online embeds are unavailable on this origin.
   Audio stays on this device and must be selected again after reload.
 * **WASD** walks or steers, **Shift** sprints or boosts, **Space** lifts or
@@ -123,7 +135,7 @@ journey or the entire scene. The regular Skyport flight remains available.
 
 Choose a West destination and fly there or use **Visit**. Close inspection
 if it is open. Walk toward the lit arch with **W** or the touch stick, then
-choose **Enter West** or press **G**. Inside, walk with WASD or the stick
+choose **Enter West** or press **E** (**G** with Skyport controls). Inside, walk with WASD or the stick
 and look around with the arrow keys or by dragging. Switch between a studio
 and a briefing room. **Exit to roof**, **G** or **Escape** returns to your
 landing. The room remembers the layout in this browser for that profile

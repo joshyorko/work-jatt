@@ -39,7 +39,7 @@ class DashboardTest(unittest.TestCase):
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
                 "/places.js", "/west-landing.js", "/west-interior.js", "/west-interior.js?retry=1",
                 "/skyport.json", "/avatars.js", "/civilian.js", "/motion.js", "/ascent-adapter.js",
-                "/player-host.js", "/player-worker.js",
+                "/player-host.js", "/player-worker.js", "/play-menu.js", "/debug.js", "/debug-state.js",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
                 "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",
@@ -84,7 +84,7 @@ class DashboardTest(unittest.TestCase):
             self.assertIsNone(provider.verified(ROOT, 'performance.js'))
 
     def test_skyport_reports_only_complete_local_compatibility(self):
-        with patch.object(dashboard, "ASCENT", ROOT), patch.dict(dashboard.ASCENT_FILES, {}, clear=True):
+        with patch.object(dashboard, "ASCENT", ROOT), patch.object(dashboard, 'CONTENT', None), patch.dict(dashboard.ASCENT_FILES, {}, clear=True):
             route = "/ascent/test.js"
             good = dashboard.hashlib.sha256((ROOT / "README.md").read_bytes()).hexdigest()
             for name, pin, ready in [("absent",good,False),("README.md","0"*64,False),

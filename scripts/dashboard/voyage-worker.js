@@ -192,7 +192,7 @@ async function create({surface,width,height,reduced,saved,destination,place,mode
     trip.command(id);
   }
   function draw(input){
-    const now=performance.now(),dt=Math.min(.1,(now-previous)/1000);previous=now;
+    const now=performance.now(),dt=input.resuming?0:Math.min(.1,(now-previous)/1000);previous=now;
     const {width:w,height:h,dx=0,dy=0,turn=0,pitch=0}=input;
     const scale=Math.min(1,1440/Math.max(w,h));
     if(surface.width!==Math.floor(w*scale)||surface.height!==Math.floor(h*scale))renderer.setSize(w*scale,h*scale,false);

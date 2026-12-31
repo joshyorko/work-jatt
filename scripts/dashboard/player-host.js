@@ -6,7 +6,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   const abort=new AbortController(),root=document.createElement('section');
   root.id='shared-flight';
   root.innerHTML=`<canvas id="flight-world" tabindex="0" aria-label="Skyport flight"></canvas>
-    <nav><button id="map-open">Destinations · M</button><button id="return-home">Tower</button>
+    <nav><button id="menu-open">Menu · M</button><button id="map-open">Destinations</button><button id="return-home">Tower</button>
       <button id="radio-open">Radio · T</button><button id="show-keys">Controls</button><button id="machines-open">Machines</button></nav>
     <div id="pilot-status"></div><div id="route-bar"><span></span><button hidden></button><button hidden>Cancel trip</button></div>
     <button id="context-use" hidden></button><button id="west-layout-native" hidden></button><div id="pilot-hint" role="status">Opening Ascent…</div>
@@ -24,10 +24,15 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   const pending=[],profile=bay.profile;
   const send=message=>{if(ready)worker.postMessage(message);else pending.push(message);};
   const tap=code=>pressed.push(code);
-  const clear=()=>{held.clear();stick.clear();pressed.length=0;dx=dy=0;drag=null;};
+  const joy=$('#walk-stick');let joystick;
+  const clear=()=>{
+    held.clear();stick.clear();pressed.length=0;dx=dy=0;drag=null;
+    if(joystick!==undefined&&joy.hasPointerCapture(joystick))joy.releasePointerCapture(joystick);
+    joystick=undefined;
+  };
   const title=pack=>roster.find(([id])=>id===pack?.profile)?.[1]||`Mark ${pack?.suit||85}`;
   const screen=()=>({width:canvas.clientWidth,height:canvas.clientHeight});
-  const place=(place,mode)=>{closeMenu();workspace=null;send({place,mode});};
+  const place=(place,mode)=>{tools.close();closeMenu();workspace=null;send({place,mode});};
   function confirmLeave(action){
     if(!latest?.trip||latest.trip.phase==='tower'){action();return;}
     section('confirm','Leave this journey?');
@@ -35,19 +40,27 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     button('Resume journey',closeMenu);button('End journey',()=>{closeMenu();action();});
   }
   const home=()=>confirmLeave(()=>place('tower','visit'));
-  const visit=(row,guided)=>{workspace=row.identity;send({pad:row.pad,guided,layout:bay.layout(row.identity)});};
+  const visit=(row,guided)=>{tools.close();workspace=row.identity;send({pad:row.pad,guided,layout:bay.layout(row.identity)});};
   const inspect=()=>{clear();bay.open(workspace&&bay.find(workspace)?workspace:undefined);};
   const openMap=()=>{clear();closeMenu();bay.open();};
+  const tools=armors.playTools({dialog,canvas,release:clear,trigger:$('#menu-open'),seed:bay.seed,provider:armors.runtime.player,
+    enabled:()=>ready&&!menu&&!bay.inspecting,places:openMap,tower:home,
+    armory:()=>latest?.context==='rack'?armory():confirmLeave(()=>place('infinity','visit')),
+    summary:()=>`${latest?.armoured?title(latest.pack):'Civilian'} · ${latest?.routeLabel||'Yorko Bay'}`,
+    radio,child:()=>menu&&menu!=='error'?panel:null,back,experiment:()=>bay.experiment(true),apply:send});
   bay.attach({place,visit,exit:()=>{dispose();dialog.close();},resume(){canvas.focus();},refresh(){
     if(workspace&&(!bay.find(workspace)||bay.find(workspace).signal==='Stale')){workspace=null;send({cancelVisit:true});}
     send({lights:bay.pads.map(({light})=>({light}))});
   }});
-  function section(name,heading){
+  let backTo;
+  function back(){const previous=backTo;closeMenu();previous?.();}
+  function section(name,heading,parent){
+    backTo=parent;
     clear();menu=name;panel.replaceChildren();panel.hidden=false;
     panel.append(node('h2',heading));
-    button('Back',closeMenu).className='panel-back';
+    const b=button('Back',back);b.className='panel-back';b.focus();
   }
-  function closeMenu(){menu=null;panel.hidden=true;panel.replaceChildren();clear();canvas.focus();}
+  function closeMenu(){backTo=null;menu=null;panel.hidden=true;panel.replaceChildren();clear();canvas.focus();}
   function button(label,action){
     const b=node('button',label);b.onclick=action;panel.append(b);return b;
   }
@@ -65,7 +78,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     button(latest.armoured?'Unequip':'Equip',()=>fit({ready:!latest.armoured}));
     button('Configure gear',fabricator);
     button('Fabricator',()=>{
-      section('bench','Cabin Fabricator');
+      section('bench','Cabin Fabricator',armory);
       panel.append(node('p',latest.shop.fit?'Positioning fan fitted. Press K at the sealed Nautilus helm to deploy.':'Board a vehicle with C. Press E to stand, walk back to the counter with S and press K. Use E to cut the fan, then E to install it.'));
       button('Plan a trip',openMap);button('Configure gear',fabricator);
     });
@@ -73,7 +86,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   }
   function fit(changes){closeMenu();send({fit:changes});}
   function fabricator(){
-    section('fabricator','Equipment and finishes');
+    section('fabricator','Equipment and finishes',armory);
     const pack=latest.pack,selection=new Set(pack.modules);
     panel.append(node('p','Choose up to two modules. The survival pod is standard. Use K at the cabin counter for the onboard workbench.'));
     const apply=button('Fit modules',()=>fit({modules:[...selection]}));
@@ -95,9 +108,9 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     if(!source)return;
     offset=Math.min(track.duration,audio.currentTime-started);source.onended=null;source.stop();source.disconnect();source=null;
   }
-  function radio(){
-    if(menu==='radio'){closeMenu();return;}
-    section('radio','Radio · Local tape');
+  function radio(parent){
+    if(menu==='radio'){back();return;}
+    section('radio','Radio · Local tape',parent);
     panel.append(node('p',latest?.inventory.radio.online.message||'Choose audio on this device. Online embeds are unavailable on the JATT origin. Nothing is uploaded.'));
     const file=document.createElement('input');file.type='file';file.accept='audio/*';file.setAttribute('aria-label','Choose local audio');panel.append(file);
     const status=node('p',trackName||'No tape loaded');status.setAttribute('role','status');panel.append(status);
@@ -126,12 +139,13 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   }
   function controls(){
     section('keys','Ascent controls');
-    for(const line of ['WASD · Walk, fly and bank   /   Shift · Sprint or boost','Space · Lift or catch   /   N or Ctrl · Descend   /   X · Brake','Drag or arrows · Aim   /   Q · Orbit   /   Z · Precision','E · Interact or stand in cabin   /   B · Suit   /   V · Visor','1 · Longwing   /   2 · Nautilus   /   3 · Pod   /   F · Form or release','C · Cabin   /   K · Workbench   /   G · Cut thrust   /   J · Reserve','M · Destinations   /   T · Radio   /   R · Reset'])panel.append(node('p',line));
+    for(const line of ['WASD · Walk, fly and bank   /   Shift · Sprint or boost','Space · Lift or catch   /   N or Ctrl · Descend   /   X · Brake','Drag or arrows · Aim   /   Q · Orbit   /   Z · Precision','E · Interact or stand in cabin   /   B · Suit   /   V · Visor','1 · Longwing   /   2 · Nautilus   /   3 · Pod   /   F · Form or release','C · Cabin   /   K · Workbench   /   G · Cut thrust   /   J · Reserve','M · Menu   /   T · Radio   /   R · Reset'])panel.append(node('p',line));
+    button('Debug · F5',()=>{closeMenu();tools.debug.open(controls);});
     button('Visit Infinity',()=>confirmLeave(()=>place('infinity','visit')));
     button('Training course · Skyport controls',()=>{dispose();release();document.getElementById('fly-route').click();});
   }
   $('#map-open').onclick=openMap;$('#machines-open').onclick=()=>dialog.close();
-  $('#return-home').onclick=home;$('#show-keys').onclick=controls;$('#radio-open').onclick=radio;
+  $('#return-home').onclick=home;$('#show-keys').onclick=controls;$('#radio-open').onclick=()=>radio();
   $('#west-layout-native').onclick=()=>{send({command:'layout'});canvas.focus();};
   go.onclick=()=>{send({command:'next'});canvas.focus();};cancel.onclick=home;
   use.onclick=()=>{
@@ -145,14 +159,17 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   listen(dialog,'keydown',e=>{
     if(e.metaKey||e.altKey)return;
     if(e.target.matches('input,select,textarea')&&!['Escape','KeyT'].includes(e.code))return;
-    if(e.code==='Escape'){
-      e.preventDefault();if(menu)closeMenu();else if(latest?.shop?.open)tap('Escape');else if(latest?.west)send({command:'west'});else openMap();return;
+    if(menu&&e.code==='F5'&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();return;}
+    if(e.code==='Escape'||menu&&e.code==='KeyB'){
+      e.preventDefault();if(e.repeat)return;
+      if(menu==='error')dialog.close();else if(menu)back();else if(latest?.shop?.open)tap('Escape');else if(latest?.west)send({command:'west'});else $('#menu-open').click();return;
     }
     if(e.code==='KeyT'){e.preventDefault();if(!e.repeat){if(menu)radio();else tap('KeyT');}return;}
     if(menu)return;
-    if(e.code==='Tab'||e.code==='Enter')return;
+    // Only flight keys can enter the worker or its short replay buffer.
+    if(!/^(Key[A-LN-TVWXZ]|Digit[12356]|Space|Home|Arrow(Left|Right|Up|Down)|(Control|Shift|Bracket)(Left|Right))$/.test(e.code))return;
     e.preventDefault();if(e.repeat)return;
-    if(e.code==='KeyM'){openMap();return;}
+    if(e.code==='KeyM')return;
     if(e.code==='Home'||e.code==='KeyR'&&(latest?.west||latest?.trip.phase!=='tower')){home();return;}
     if(e.code==='KeyE'&&['workspace','west'].includes(latest?.context)){use.click();return;}
     if(!held.has(e.code))tap(e.code);held.add(e.code);
@@ -166,14 +183,13 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(k==='KeyE'&&['workspace','west'].includes(latest?.context))use.click();else{tap(k);held.add(k);}};
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held.delete(k);
   }
-  const joy=$('#walk-stick');
-  joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joy.onpointermove(e);};
+  joy.onpointerdown=e=>{joystick=e.pointerId;joy.setPointerCapture(joystick);joy.onpointermove(e);};
   joy.onpointermove=e=>{
-    if(!joy.hasPointerCapture(e.pointerId))return;
+    if(e.pointerId!==joystick||!joy.hasPointerCapture(e.pointerId))return;
     const r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
     stick.clear();if(Math.abs(x)>12)stick.add(x<0?'KeyA':'KeyD');if(Math.abs(y)>12)stick.add(y<0?'KeyW':'KeyS');
   };
-  joy.onlostpointercapture=()=>stick.clear();
+  joy.onlostpointercapture=()=>{stick.clear();joystick=undefined;};
   function save(data){
     if(profile!==bay.profile)return;
     const key=JSON.stringify([data.pack,data.trip]);
@@ -181,22 +197,26 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     if(bay.store('player',data.pack)&&bay.store('journey',data.trip))lastSave=key;
     else error='Progress could not be saved on this device.';
   }
+  let sample;
   function receive({data}){
     if(abort.signal.aborted)return;
+    if(data.tuning){tools.debug.sync(data.tuning,data.rejected);return;}
     if(data.error){failed(data.error);return;}
     if(!ready){ready=true;clearTimeout(timer);for(const task of pending)send(task);pending.length=0;}
     busy=false;latest=data;save(data);
+    tools.debug.update(data,sample?.dt,sample?.input);
     const {pack,armoured,mode,speed,pos,trip,context}=data;
     canvas.dataset.player=armors.runtime.player;canvas.dataset.tower=data.tower;canvas.dataset.phase=trip.phase;
     canvas.dataset.profile=pack.profile||String(pack.suit);
     const state=data.walking?'Cabin':data.inner?'Helm':mode==='foot'?'On foot':mode==='air'?'Flight':'Fall';
-    text($('#pilot-status'),`${armoured?title(pack):'Civilian'} · ${state} · ${Math.round(speed*3.6)} km/h · ${Math.round(pos[1]-1.015)} m`);
+    text($('#pilot-status'),`Ascent · ${armoured?title(pack):'Civilian'} · ${state} · ${Math.round(speed*3.6)} km/h · ${Math.round(pos[1]-1.015)} m`);
     $('#west-layout-native').hidden=!data.west;text($('#west-layout-native'),data.layout==='studio'?'Switch to briefing':'Switch to studio');
     text(hint,error||data.hint);text(route.firstElementChild,data.routeLabel||'');
     go.hidden=!data.next;text(go,data.next||'');cancel.hidden=!data.cancel;route.hidden=!data.next&&!data.cancel&&!data.routeLabel;
     use.hidden=!context;text(use,data.prompt||'E · Interact');
     if(data.interact==='rack'&&!menu)armory();
-    if(data.interact==='console'&&!menu)openMap();
+    if((data.interact==='fabricator'||data.interact?.startsWith('display_'))&&!menu)fabricator();
+    if(['console','bay_post'].includes(data.interact)&&!menu)openMap();
     if(data.events.some(e=>e.type==='radio')&&!menu)radio();
     if(data.layout&&workspace&&bay.find(workspace)&&bay.layout(workspace)!==data.layout)bay.layout(workspace,data.layout);
     root.dispatchEvent(new CustomEvent('skyport:player',{bubbles:true,detail:data}));
@@ -205,17 +225,18 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   function frame(now){
     raf=requestAnimationFrame(frame);
     if(!ready||busy)return;
-    const paused=bay.inspecting||document.hidden||!!menu;
+    const paused=bay.inspecting||document.hidden||!!menu||tools.paused;
     const dt=last===undefined?0:Math.min(.08,(now-last)/1000);last=now;
     if(paused){clear();return;}
-    const pad=navigator.getGamepads?.()?.[0];
+    const pad=tools.blockPad||!document.hasFocus()?null:navigator.getGamepads?.()?.[0];
     const input={held:[...new Set([...held,...stick])],pressed:pressed.splice(0),dx,dy,
-      pad:pad?{axes:Array.from(pad.axes),buttons:pad.buttons.map(({value,pressed})=>({value,pressed}))}:null};
-    dx=dy=0;busy=true;send({dt,input,...screen()});
+      pad:pad?{axes:Array.from(pad.axes),buttons:pad.buttons.map(({value,pressed},i)=>i===9?{value:0,pressed:false}:{value,pressed})}:null};
+    dx=dy=0;busy=true;sample={dt,input};send({...sample,...screen()});
   }
   function dispose(){
     if(abort.signal.aborted)return;
     abort.abort();clearTimeout(timer);cancelAnimationFrame(raf);worker?.terminate();
+    tools.dispose();bay.experiment(false);
     fileTicket++;pause();audio?.close();bay.attach(null);root.remove();dialog.classList.remove('native');
   }
   function failed(reason){

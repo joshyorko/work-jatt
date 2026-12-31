@@ -86,11 +86,11 @@ function warders(surface,redraw=()=>{}) {
       y:y-(tall-size)/2+dx*Math.sin(angle)+dy*Math.cos(angle)});
     return {core:screen(cx,cy),hands:hands.map(p=>screen(p.x*span*.5,-p.y*span*.5))};
   }
-  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get roster(){return studio?.roster;},get passage(){return studio?.passage;},get runtime(){return studio?.runtime;},get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
+  return {warden,halo,playTools:options=>studio.playTools(options),deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get roster(){return studio?.roster;},get passage(){return studio?.passage;},get runtime(){return studio?.runtime;},get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
 }
 async function stage(redraw,report) {
-  const [T,{flightDeck},{pilot,flypast},{freeFlight}]=await Promise.all([
-    import("/three.module.min.js"),import("/arena.js"),import("/pilot.js"),import("/free-flight.js")
+  const [T,{flightDeck},{pilot,flypast},{freeFlight},{playTools}]=await Promise.all([
+    import("/three.module.min.js"),import("/arena.js"),import("/pilot.js"),import("/free-flight.js"),import('/play-menu.js')
   ]);
   const canvas=document.createElement("canvas");
   const context=canvas.getContext("webgl2",{alpha:true,antialias:true}) ||
@@ -207,7 +207,7 @@ async function stage(redraw,report) {
     }
     return {source:renderer.domElement,core,hands:hands.map(p=>p.project(camera)),feet};
   }
-  return {render,light,deck,pilot:name=>pilot(WARDENS[name],avatar.physics),fly,sample,roster:avatar.roster,passage:avatar.passage,runtime:avatar.runtime,ready:()=>!lost && !!environment};
+  return {render,light,playTools,deck,pilot:name=>pilot(WARDENS[name],avatar.physics),fly,sample,roster:avatar.roster,passage:avatar.passage,runtime:avatar.runtime,ready:()=>!lost && !!environment};
 }
 
 // A private, local turntable. It shares the landscape renderer and has no job controls.
@@ -222,7 +222,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   let duel=false, choosing=false, rival=index===0?Math.min(2,roster.length-1):0;
   const fly=el("flight-mode");
   let craft=null,previousFlight,destination,position;
-  let voyage,opening;
+  let voyage,opening,tools;
   function stopVoyage(){
     opening=null;
     voyage?.dispose();voyage=null;
@@ -241,6 +241,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   }
   el('passage').onclick=()=>passage();
   function visitPlace(place,mode){
+    tools?.close();
     launchPad(false);
     if(place==='tower')return;
     craft.station();paint();
@@ -261,6 +262,8 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   function release(){
     if(!craft)return;
     held.clear();craft.keys.clear();previousFlight=pointer=undefined;
+    if(stickId!==undefined&&stick.hasPointerCapture(stickId))stick.releasePointerCapture(stickId);
+    stickId=undefined;
     restStick();
     for(const b of inputs)b.classList.remove("held");
   }
@@ -268,13 +271,13 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);thrust(b.dataset.key,true);};
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>thrust(b.dataset.key,false);
   }
-  const stick=el("stick");
+  const stick=el("stick");let stickId;
   function restStick(){
     craft.stick.x=craft.stick.y=0;
     stick.firstElementChild.style.transform="";
   }
   function moveStick(e){
-    if(!craft||!stick.hasPointerCapture(e.pointerId))return;
+    if(!craft||stickId!==e.pointerId||!stick.hasPointerCapture(e.pointerId))return;
     const r=stick.getBoundingClientRect();
     const x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5;
     const k=Math.max(32,Math.hypot(x,y));
@@ -282,7 +285,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     craft.stick.y=-y/k;
     stick.firstElementChild.style.transform="translate("+32*x/k+"px,"+32*y/k+"px)";
   }
-  stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);moveStick(e);};
+  stick.onpointerdown=e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);moveStick(e);};
   stick.onpointermove=moveStick;
   stick.onpointerup=stick.onlostpointercapture=stick.onpointercancel=()=>{if(craft)restStick();};
   function recenter(){
@@ -304,6 +307,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   el("flight-home").onclick=()=>launchPad(false);
   el("fly-route").onclick=()=>launchPad(!craft.racing);
   function visit(row,guided){
+    tools?.close();
     stopVoyage();
     release();
     craft.west.leave();
@@ -448,6 +452,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   const flightLabel="Flight. Space to lift, WASD to move, arrows or drag to steer, right drag for orbit, C for precision, R to recenter, Q to descend, Shift to boost, L to coast, X to brake";
   function leaveCourse(){
     stopVoyage();
+    tools?.dispose();tools=null;craft?.clearDebug?.();bay?.experiment?.(false);
     release();
     craft?.west?.clear();
     if(bay)indoor(false);
@@ -472,7 +477,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     destination=saved?.identity;
     craft=armors.fly(roster[index][0],bay?.seed,saved);
     if(bay)craft.lights(bay.pads);
-    bay?.attach({visit,place:visitPlace,exit(){stopVoyage();craft.west.clear();dialog.close();},resume(){release();canvas.focus();paint();},
+    bay?.attach({visit,compatibility:true,place:visitPlace,exit(){stopVoyage();craft.west.clear();dialog.close();},resume(){release();canvas.focus();paint();},
       refresh(){
         if(voyage&&!voyage.valid())stopVoyage();
         craft.lights(bay.pads);
@@ -493,6 +498,10 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     dialog.classList.add("flying");
     el('pilot-provider').textContent=armors.roster===ascentRoster?'Skyport controls · Ascent player inactive':'Skyport · Civilian';
     el("flight-pane").hidden=false;
+    if(bay&&armors.playTools)tools=armors.playTools({dialog,canvas,release,seed:bay.seed,trigger:el('pause-flight'),
+      enabled:()=>!bay.inspecting&&!opening,legacyTrip:()=>!!voyage,places:()=>inspect(),tower:()=>launchPad(false),
+      armory:()=>visitPlace('infinity','visit'),summary:()=>voyage?'Passage · Compatibility voyage':`${roster[index][1]} · ${position?.mode||'Yorko Bay'}`,
+      experiment:()=>bay.experiment(true),apply:craft.tune});
     fly.textContent="Armory";
     window.addEventListener("blur",release);
     canvas.focus();
@@ -537,6 +546,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
     spar.disabled=!armors.ready;
     loadout.disabled=fly.disabled=!armors.ready;
     if (craft && armors.ready) {
+      if(tools?.paused){previousFlight=undefined;frame=requestAnimationFrame(paint);return;}
       const dt=previousFlight===undefined || bay?.inspecting?0:(clock-previousFlight)/1000;
       previousFlight=clock;
       if(voyage){
@@ -544,6 +554,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
         return;
       }
       const sample=craft.paint(dt,w,h,reduced.matches);
+      if(!sample.inside)tools?.debug.update(sample,dt,{held:[...craft.keys],pressed:[],stick:{...craft.stick}});
       if(bay && !!sample.inside!==dialog.classList.contains("inside"))indoor(!!sample.inside);
       if(sample.inside){
         const row=bay.find(destination);
@@ -651,6 +662,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
   dialog.onkeydown=e=>{
     if(dialog.classList.contains('native'))return;
     if (craft) {
+      if(voyage&&e.code==='F5'){e.preventDefault();return;}
       if(voyage && ["Escape","KeyE","KeyG","KeyF","KeyR","KeyH","Home"].includes(e.code)){
         e.preventDefault();if(!e.repeat)voyage.key(e.code);return;
       }
@@ -675,7 +687,7 @@ function openArmory(dialog,armors,reduced,resume,initial,bay) {
       if(e.code==="KeyH"&&!e.repeat){e.preventDefault();el("show-controls").click();return;}
       if(e.code==="Home"&&!e.repeat){e.preventDefault();el("flight-home").click();return;}
       if (["KeyW","KeyS","KeyD","KeyA","Space","ControlLeft","ShiftLeft","KeyX","KeyL","KeyC","KeyO","ArrowLeft","ArrowRight","ArrowUp","ArrowDown",...Object.keys(flightKeys)].includes(e.code)) {
-        e.preventDefault();thrust(e.code,true);
+        e.preventDefault();if(!e.repeat)thrust(e.code,true);
       }
       return;
     }

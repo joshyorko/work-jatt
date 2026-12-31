@@ -55,3 +55,20 @@ class RuntimeTest(unittest.TestCase):
             self.assertTrue(source)
             if mime == 'text/javascript':
                 self.assertNotIn(b'./three.module.min.js', source)
+
+    def test_tower_requires_both_models_and_serves_only_reviewed_files(self):
+        tower = self.root / 'tower' / '3.0.0'
+        tower.mkdir(parents=True)
+        files = {}
+        for name in ('tower_near.glb', 'tower_far.glb', 'preview.png'):
+            data = name.encode()
+            (tower / name).write_bytes(data)
+            files[name] = dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        manifest = json.dumps(dict(files=files)).encode()
+        (tower / 'tower.json').write_bytes(manifest)
+        with patch.object(packs, 'TOWERS', {'3.0.0': hashlib.sha256(manifest).hexdigest()}):
+            assets, info = packs.resolve(self.root)
+            self.assertEqual(info, {'tower': '3.0.0'})
+            self.assertEqual(set(assets), {'tower/tower.json', 'tower/tower_near.glb', 'tower/tower_far.glb'})
+            (tower / 'tower_far.glb').unlink()
+            self.assertEqual(packs.resolve(self.root), ({}, {}))

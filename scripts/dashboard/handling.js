@@ -3,7 +3,7 @@ import {Vector3, MathUtils} from "./three.module.min.js";
 const {clamp, damp, smoothstep}=MathUtils;
 const curve=(x=0)=>x*(.33+.67*x*x);
 
-export function handling({heavy},world,start=world.start,heading=0) {
+export function handling({heavy},world,start=world.start,heading=0,tuning={}) {
   const pace=heavy?.76:1, response=heavy?.8:1;
   const pos=start.clone(), vel=new Vector3(), before=new Vector3(), target=new Vector3();
   let ground=pos.y, air=false, time=0, yaw=heading, pitch=0, bank=0;
@@ -31,7 +31,7 @@ export function handling({heavy},world,start=world.start,heading=0) {
 
     throttle=clamp(throttle+dt*(pushing&&!falling?response:-4),0,1);
     const cruise=5+20*smoothstep(throttle,.06,.85);
-    const run=f>0 ? (boosting?85:cruise) : 8;
+    const run=f>0 ? (boosting?85*(tuning.boost??1):cruise) : 8;
     const side=7+6*smoothstep(speed,5,25);
     const scale=input.precision?1.65:flying?pace:input.boost?6.6*pace:3.5;
     const slow=input.precision || !flying;
@@ -61,16 +61,16 @@ export function handling({heavy},world,start=world.start,heading=0) {
 
     const bending=turn/dt*smoothstep(speed,1,16);
     const roll=flying&&!falling&&!input.brake?clamp(.36*bending-(input.precision?.13:.44)*r,-1.04,1.04):0;
-    bank=damp(bank,roll,(bank*roll<0?19:12)*response,dt);
+    bank=damp(bank,roll,(bank*roll<0?19:12)*response*(tuning.bank??1),dt);
     before.copy(pos);
     const accelerating=target.lengthSq()>vel.lengthSq();
     const rate=input.brake?26:coast?.85:slow?17:accelerating?(boosting?3.7:8):8.5;
-    const drag=rate*response;
+    const drag=rate*response*(input.brake?(tuning.braking??1):accelerating?(tuning.acceleration??1):1);
     const gain=-Math.expm1(-drag*dt);
     if(falling){
       pos.addScaledVector(vel,dt);
-      pos.y-=4.905*dt*dt;
-      vel.y-=9.81*dt;
+      pos.y-=4.905*(tuning.gravity??1)*dt*dt;
+      vel.y-=9.81*(tuning.gravity??1)*dt;
     }else{
       pos.addScaledVector(vel,gain/drag).addScaledVector(target,dt-gain/drag);
       vel.lerp(target,gain);

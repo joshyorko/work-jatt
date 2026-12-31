@@ -445,7 +445,7 @@ function architecture(city,world,uniforms) {
   };
 }
 
-function infinityStation(city){
+function infinityStation(city,hall){
   const base=new T.Group();base.position.set(5,106,266);city.add(base);
   const dark=new T.MeshStandardMaterial({color:0x24394d,metalness:.6,roughness:.32});
   const rim=new T.MeshStandardMaterial({color:0xb2c9cd,metalness:.4,roughness:.3});
@@ -453,8 +453,9 @@ function infinityStation(city){
   const slab=(x,y,z,w,h,d,material)=>{
     const panel=new T.Mesh(new T.BoxGeometry(w,h,d),material);base.add(panel);panel.position.set(x,y,z);return panel;
   };
-  slab(0,1.23,0,1.62,2.46,.45,dark);
+  if(!hall)slab(0,1.23,0,1.62,2.46,.45,dark);
   for(const sign of [-1,1]){
+    if(hall){slab(sign*.53,.038,3.9,.034,.012,3.1,mint);continue;}
     slab(sign*.76,1.3,.23,.11,2.49,.12,rim);
     slab(sign*.65,1.3,.235,.022,1.48,.026,mint);
     const ring=new T.Mesh(new T.TorusGeometry(.245,.029,8,36),mint);
@@ -465,7 +466,9 @@ function infinityStation(city){
   ctx.fillStyle='#072633';ctx.fillRect(0,0,768,132);ctx.fillStyle='#b6fff8';ctx.font='bold 88px system-ui';ctx.textAlign='center';ctx.fillText('INFINITY',384,97);
   const map=new T.CanvasTexture(card);map.colorSpace=T.SRGBColorSpace;
   const sign=new T.Mesh(new T.PlaneGeometry(1.4,.24),new T.MeshBasicMaterial({map,toneMapped:false}));
-  sign.position.set(0,2.23,.25);base.add(sign);
+  if(hall){sign.position.set(.1,3.91,3.58);sign.scale.setScalar(1.9);}
+  else sign.position.set(0,2.23,.25);
+  base.add(sign);
   for(let i=0;i<6;i++)for(const side of [-1,1]){
     slab(-4.5+i*.82+side*.14,.046,8.9-i*.79+side*.13,.34,.012,.076,mint).rotation.y=side>0?-1.48:0;
   }
@@ -595,7 +598,7 @@ export function waterfront(world,panorama,images) {
     });
   }
   landmarks(city,world.customTower?world.pads.slice(1):world.pads);
-  infinityStation(city);
+  infinityStation(city,world.hall);
   city.traverse(o=>o.layers.enable(1));sky.layers.enable(1);
   root.add(sky,ocean,city);
   const direction=new T.Vector3(),up=new T.Vector3(0,1,0);

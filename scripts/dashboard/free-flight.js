@@ -3,13 +3,15 @@ import {harbor} from "./harbor.js";
 import {handling} from "./handling.js";
 import {waterfront} from "./waterfront.js";
 import {westPlace} from "./places.js";
+import {overlays} from './debug-state.js';
 
 const {clamp,damp,smoothstep}=T.MathUtils;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-export function flightSession(world,profile,saved) {
+export function flightSession(world,profile,saved,tuning={}) {
   const keys=new Set();
-  let player=handling(profile,world);
+  const spawn=(point,yaw)=>handling(profile,world,point,yaw,tuning);
+  let player=spawn();
   let yaw=0,pitch=0,aim=0,angle=0,orbit=0,tilt=0,look=0,high=0;
   let parked=false,zoom=1;
   let destination=null;
@@ -35,7 +37,7 @@ export function flightSession(world,profile,saved) {
   function reset(index=0){
     keys.clear();
     destination=null;
-    player=handling(profile,world,new T.Vector3().copy(world.pads[index]));
+    player=spawn(new T.Vector3().copy(world.pads[index]));
     stick.x=stick.y=0;
     aim=yaw=pitch=look=high=0;zoom=1;
     recenter();
@@ -47,11 +49,11 @@ export function flightSession(world,profile,saved) {
   }
   function station(){
     reset();
-    player=handling(profile,world,new T.Vector3(world.fitting.x,world.start.y,world.fitting.z+2));
+    player=spawn(new T.Vector3(world.fitting.x,world.start.y,world.fitting.z+2));
   }
   if(saved && [saved.x,saved.y,saved.z,saved.yaw,saved.pitch,saved.zoom,saved.orbit,saved.tilt].every(Number.isFinite)
      && world.canStand(saved)){
-    player=handling(profile,world,new T.Vector3().copy(saved),saved.yaw);
+    player=spawn(new T.Vector3().copy(saved),saved.yaw);
     yaw=aim=saved.yaw;
     pitch=angle=clamp(saved.pitch,-1.31,1.31);
     zoom=clamp(saved.zoom,.75,1.82);
@@ -95,7 +97,7 @@ export function flightSession(world,profile,saved) {
     zoom(delta){zoom=clamp(zoom*Math.exp(delta*.001),.75,1.82);}};
 }
 
-export function chase(world) {
+export function chase(world,tuning={}) {
   const camera=new T.PerspectiveCamera(53,1,.1,12000);
   let last=-1,range=3.74,roll=0,boom=1;
   const target=new T.Vector3(),ray=new T.Vector3(),origin=new T.Vector3();
@@ -105,10 +107,11 @@ export function chase(world) {
     const rush=smoothstep(s.speed,8,83),glide=smoothstep(s.forward,4,24);
     const portrait=1-smoothstep(aspect,.45,.97);
     const distance=(3.85-.54*glide+.58*rush-.24*s.brake)*s.zoom*(1+.45*portrait);
-    range=damp(range,distance,5.3,dt);
-    roll=damp(roll,reduced||s.orbit?0:s.bank*.18,5,dt);
+    const lag=tuning.lag??1;
+    range=damp(range,distance,5.3/lag,dt);
+    roll=damp(roll,reduced||s.orbit?0:s.bank*.18,5/lag,dt);
     camera.aspect=aspect;
-    camera.fov=damp(camera.fov,51+(reduced?0:8*glide+10*rush),6,dt);
+    camera.fov=damp(camera.fov,51+(tuning.fov??0)+(reduced?0:8*glide+10*rush),6/lag,dt);
     const incline=clamp(s.viewPitch-.19-.128*glide,-1.46,1.4);
     camera.rotation.set(incline,s.viewYaw-.052*s.turn*(s.orbit?0:glide),roll,"YXZ");
     const shoulder=(.57-.29*glide)*Math.min(1,aspect)*(1-.71*portrait);
@@ -249,7 +252,14 @@ export function freeFlight(renderer,scene,sky,seed) {
     return group;
   });
   function launch(profile,saved){
-    const craft=flightSession(world,profile,saved),follow=chase(world);
+    const tuning={},craft=flightSession(world,profile,saved,tuning),follow=chase(world,tuning);
+    let lines,view={exposure:1};
+    function tune(values,options){
+      Object.assign(tuning,values);view=options;
+      if(view.collisions||view.interactions)lines??=overlays(T,world,[
+        {position:[5,106,266],radius:2.55},{position:[8,106,263],radius:3.8}],city);
+      lines?.update(view);
+    }
     const west=westPlace(city,world.pads[1],renderer);
     let lap=null,elapsed=0,started=null;
     function home(course=false){
@@ -281,15 +291,19 @@ export function freeFlight(renderer,scene,sky,seed) {
           new T.Vector3().subVectors(route[index],route[index-1]||world.start).normalize());
       });
       const camera=follow(s,width/height,reduced);
+      s.fov=camera.fov;
       const joints=pose(s);
       engines(s,camera,joints,color);
       west.update(s);
       scene.add(root);
+      const exposure=renderer.toneMappingExposure;
       try{
+        renderer.toneMappingExposure=exposure*view.exposure;
         reflect(renderer,scene,camera,s,width,height);
         renderer.setViewport(0,0,width,height);
         renderer.render(scene,camera);
       }finally{
+        renderer.toneMappingExposure=exposure;
         scene.remove(root);
       }
       if(s.course?.next){
@@ -314,7 +328,7 @@ export function freeFlight(renderer,scene,sky,seed) {
       }
       return s;
     }
-    return {...craft,home,draw,west,lights(pads){
+    return {...craft,home,draw,west,tune,clearDebug:()=>lines?.dispose(),lights(pads){
       lights(pads);
       west.available(pads[1].items.some(item=>item.signal!=="Stale"));
     },get racing(){return !!lap;}};

@@ -3,6 +3,7 @@ import {harbor} from '/scene/map/harbor.js';
 import {waterfront} from '/scene/map/waterfront.js';
 import {pilotMap} from '/scene/map/pilot-map.js';
 import {readTower} from '/scene/map/tower.js';
+import {overlays,validate,validView} from '/scene/map/debug-state.js';
 
 const bytes=async path=>{
   const r=await fetch('/scene/'+path,{credentials:'omit'});
@@ -31,13 +32,23 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   ]);
   const world=harbor(seed,tower?.colliders),map=pilotMap(world,tower);
   const bay=waterfront(world,images['/sunset.webp'],images);scene.add(bay.root);
-  if(tower)bay.city.add(tower.base);
+  if(tower){
+    bay.city.add(tower.base);
+    const panorama=new T.Texture(images['/sunset.webp']);
+    panorama.mapping=T.EquirectangularReflectionMapping;panorama.colorSpace=T.SRGBColorSpace;panorama.needsUpdate=true;
+    tower.base.traverse(o=>{if(o.material?.isMeshStandardMaterial)o.material.envMap=panorama;});
+  }
   const initial=loadout&&(!loadout.profile||profiles.some(p=>p.id===loadout.profile))?loadout:{profile:'mk85',ready:true};
   const player=await createPlayer({scene,camera,renderer,assets,map,profiles,environment:true,loadout:initial});
   const inventory=player.inventory(),habitats=new Map();
+  let tuning=player.debug?.(),lines,view;
+  if(tuning)postMessage({tuning});
   inventory.radio={tape:radioSource('tape'),online:radioSource('online')};
   const fog=new T.FogExp2(0x005371,.023),deep=new T.Color(0x005371),space=new T.Color(0x030619);
   let trip=empty(),guide=false,frame=player.snapshot(),room,west,portal,pad,layout,notice='',until=0,approach;
+  let riding=false,down=false,fromBay=false;
+  const onQuay=()=>world.hall&&!west&&!room&&frame.mode==='foot'&&frame.pos[1]<4&&
+    Math.abs(frame.pos[0])<21&&Math.abs(frame.pos[2]-276)<18;
   const say=message=>{notice=message;until=frame.clock+4;};
   if(!tower)say('Using the Skyport deck · local tower unavailable');
   const place=(point,yaw)=>{player.place(point,yaw);frame=player.snapshot();};
@@ -49,6 +60,7 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     return habitats.get(route);
   }
   function leave(){
+    riding=down=fromBay=false;map.ride(null);
     room=null;map.inside(null);west?.dispose();west=null;guide=false;approach=null;player.route(null);
   }
   function home(point=map.spawn){leave();pad=null;trip=empty();place(point);}
@@ -57,12 +69,14 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     leave();trip={route,phase:'station',direct};room=station;map.inside(room);place([0,room.level,berth(route)[2]-.2]);
   }
   async function travel(route,phase='outbound'){
-    if(!frame.pack.modules.includes(route)){
+    if(!tuning?.god&&!frame.pack.modules.includes(route)){
       home(map.rack);say(`Fit ${hull(route)} in Infinity, then choose Travel again`);return;
     }
     await environment(route);
     if(phase==='outbound'){
-      if(frame.mode==='air'&&!active(trip.phase)&&!frame.requested&&frame.pos[1]>120){leave();pad=null;}
+      if(route==='sub'&&onQuay()){
+        const [x,,z]=map.anchor('ANCHOR_bay_launch');leave();place([x,1.6,z]);fromBay=true;
+      }else if(frame.mode==='air'&&!active(trip.phase)&&!frame.requested&&frame.pos[1]>120){leave();pad=null;}
       else home();
     }else{
       // The hatch faces +Z. Form on the water/space side of the windows.
@@ -91,6 +105,7 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   // Guidance drives the manufacturer's normal controls. Any steering input
   // hands back the helm immediately. Only a confirmed dock moves the pilot.
   function control(input){
+    if(riding)return {...idle(),dx:input.dx,dy:input.dy};
     if(room){
       const walking=code=>!['Space','KeyG','KeyR'].includes(code);
       return {...input,held:input.held.filter(walking),pressed:input.pressed.filter(walking),pad:null};
@@ -117,7 +132,7 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     }
     if(frame.mode==='foot'){press('Space');hold('Space');return input;}
     if(!frame.requested||frame.choice&&frame.choice!==route)press(sub?'Digit2':'Digit1');
-    if(out&&sub&&z>198&&Math.abs(frame.yaw)<.35){
+    if(out&&sub&&!fromBay&&z>198&&Math.abs(frame.yaw)<.35){
       if(y<118)hold('Space');else hold('KeyW','ShiftLeft');
     }else if(frame.form<.97||reached())hold('KeyX');
     else hold('KeyH','KeyW','ShiftLeft');
@@ -142,15 +157,28 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   }
   function hud(){
     const {near,mode,pos:[x,y,z],inner,walking,shop}=frame;
-    let hint=mode==='foot'?'WASD · Walk   /   Follow the cyan trail to Infinity   /   Space · Lift':'Shift · Boost   /   X · Brake   /   V · Visor   /   M · Destinations';
+    let hint=mode==='foot'?'WASD · Walk   /   Follow the cyan trail to Infinity   /   Space · Lift':'Shift · Boost   /   X · Brake   /   V · Visor   /   M · Menu';
     let context=near?.id,prompt=near?.id==='rack'?'E · Open Infinity':'E · Destinations',routeLabel,next;
     if(west){context='west';prompt='E · Leave West';hint='Explore West · Walk with WASD';}
     else if(approach)hint=`Flying to ${world.pads[pad].label} · X to take over`;
     else if(pad&&mode==='foot'&&Math.hypot(x-world.pads[pad].x,z-world.pads[pad].z)<17){
       const p=world.pads[pad],entry=pad===1&&Math.hypot(x-p.x,z-p.z+5)<=3;
-      context=entry?'west':'workspace';prompt=entry?'E · Enter West':'E · Inspect workspace';hint=pad===1?'Walk to the lit arch to enter West':'M · Destinations';
+      context=entry?'west':'workspace';prompt=entry?'E · Enter West':'E · Inspect workspace';hint=pad===1?'Walk to the lit arch to enter West':'M · Menu';
     }
     if(context==='rack')hint='Infinity · Fit a suit, finish or travel module';
+    if(world.hall&&!room&&mode==='foot'){
+      if(context==='fabricator'||context?.startsWith('display_')){
+        prompt=context==='fabricator'?'E · Configure gear':'E · View equipment';
+        hint='Equipment hall · Fit modules or change finish';
+      }else if(riding){
+        context=null;hint=down?'Descending to the marine bay':'Rising to the flight deck';
+      }else if(context==='lift'){
+        prompt=onQuay()?'E · Ride to flight deck':'E · Ride to marine bay';hint='Yorko Tower · Vehicle lift';
+      }else if(onQuay()){
+        hint='Marine bay · Choose Underwater to board Nautilus, or walk back to the lift';
+        if(context==='bay_post')prompt='E · Plan a trip';
+      }else if(!context&&Math.hypot(x,z-276)<20)hint='WASD · Walk   /   Lift on left   /   Cyan trail to Infinity   /   Destinations · Underwater & Orbit';
+    }
     if(active(trip.phase)){
       const sub=trip.route==='sub',vehicle=hull(trip.route);
       if(trip.phase==='station'){
@@ -175,11 +203,23 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   async function draw(dt,input,width,height){
     const scale=Math.min(1,1728/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
     if(surface.width!==w||surface.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+    const level=tower?.update(world,camera,frame,dt,down);
+    if(riding)map.ride(level);
     frame=player.step(dt,control(input));
+    const interact=frame.events.find(e=>e.type==='interact')?.value;
+    if(riding&&Math.abs(frame.pos[1]-1.015-(down?1.6:106))<.0001){
+      riding=false;map.ride(null);
+      place(map.anchor(down?'ANCHOR_lift_bottom':'ANCHOR_lift_top'));
+    }else if(interact==='lift'&&!riding){
+      // Face the glazed side during transit. Use the native camera throughout.
+      down=!onQuay();riding=true;map.ride(level);
+      place(map.anchor(down?'ANCHOR_lift_top':'ANCHOR_lift_bottom'),Math.PI/2);
+    }
+    if(!riding&&down&&!onQuay())down=false;
     const [x,y,z]=frame.pos,biome=west?null:y<0?'sub':y>3500?'wing':null;
     bay.root.visible=!biome&&!west;
     if(biome)await environment(biome);
-    for(const [id,area] of habitats){area.root.visible=id===biome;if(area.root.visible)area.update(frame,room===area);}
+    for(const [id,area] of habitats){area.root.visible=id===biome;if(area.root.visible)area.update(frame);}
     scene.fog=biome==='sub'?fog:null;scene.background=biome==='sub'?deep:biome?space:null;
     if(bay.root.visible){
       const p=world.pads[1],distance=Math.hypot(x-p.x,y-p.y,z-p.z);
@@ -187,13 +227,25 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
         const {landing}=await import('/scene/map/west-landing.js');
         portal=landing(T,new T.Vector3(p.x,p.y,p.z-5));bay.city.add(portal.root);
       }else if(portal&&(distance>130||pad!==1)){portal.dispose();portal=null;}
-      tower?.update(world,camera,frame.clock);bay.reflect(renderer,scene,camera,{time:frame.clock},w,h);
+      lines?.update(view);bay.reflect(renderer,scene,camera,{time:frame.clock},w,h);
     }
     renderer.render(scene,camera);
-    const interact=frame.events.find(e=>e.type==='interact')?.value;
-    postMessage({...frame,...hud(),inventory,trip,interact,tower:tower?.version||'Skyport',west:!!west,layout:west?layout:null});
+    postMessage({...frame,...hud(),inventory,trip,interact,riding,tower:tower?.version||'Skyport',west:!!west,layout:west?layout:null});
   }
   return async message=>{
+    if(Object.hasOwn(message,'debug')){
+      if(!tuning||Object.keys(message).length!==1)return;
+      try{
+        validate(message.debug,tuning.fields);tuning=player.debug(message.debug);postMessage({tuning});
+      }catch{postMessage({tuning,rejected:true});}
+      return;
+    }
+    if(Object.hasOwn(message,'view')){
+      if(Object.keys(message).length!==1||!validView(message.view))return;
+      view=message.view;renderer.toneMappingExposure=1.14*view.exposure;
+      if(view.collisions||view.interactions)lines??=overlays(T,world,map.landmarks,bay.city);
+      return;
+    }
     if(message.lights){bay.lights(message.lights);if(!message.surface)return;}
     if(message.place)await destination(message.place,message.mode);
     else if(message.cancelVisit)home();

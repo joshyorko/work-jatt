@@ -1,5 +1,9 @@
 # Skyport trip checks in Yorko Bay
 
+See [Skyport design and playtesting](SKYPORT_DESIGN.md) for current connected
+gameplay, the zero-machine regression and the decision log. The local comparison
+below documents the earlier compatibility route.
+
 The [Tower controls](../README.md#yorko-tower) cover both routes. The
 dashboard owns every machine action. The 3D view gets roof assignments,
 status labels and a way to open the same inspection dialog as the dashboard.
@@ -27,7 +31,7 @@ status labels and a way to open the same inspection dialog as the dashboard.
   climbs above the tallest solid before crossing the bay. The pilot can take
   over at any time. Saved landings must still fit the roof and clear its walls.
 
-## Local Ascent comparison
+## Earlier local Ascent comparison
 
 The read-only comparison covered movement, camera, atmosphere, materials and
 contact. The newer Passage build couples walking and flight to room and world

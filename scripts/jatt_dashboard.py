@@ -662,7 +662,11 @@ class Handler(BaseHTTPRequestHandler):
             policy = "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
         self.send_header("Content-Security-Policy", policy)
         self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            # Closing a visit can cancel several concurrent model transfers.
+            self.close_connection = True
 
     def do_GET(self):
         if not self.allowed():
@@ -731,6 +735,9 @@ class Handler(BaseHTTPRequestHandler):
                   "/voyage-worker.js": ("voyage-worker.js", "text/javascript"),
                   "/player-worker.js": ("player-worker.js", "text/javascript"),
                   "/player-host.js": ("player-host.js", "text/javascript"),
+                  "/play-menu.js": ("play-menu.js", "text/javascript"),
+                  "/debug.js": ("debug.js", "text/javascript"),
+                  "/debug-state.js": ("debug-state.js", "text/javascript"),
                   "/passage.js": ("passage.js", "text/javascript"),
                   "/civilian.js": ("civilian.js", "text/javascript"),
                   "/ascent-adapter.js": ("ascent-adapter.js", "text/javascript"),

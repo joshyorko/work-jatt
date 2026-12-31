@@ -1,6 +1,7 @@
 """Serve the dashboard with synthetic inventory and log every attempted action."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -41,9 +42,18 @@ class DemoHandler(dashboard.Handler):
         self.reply(200, b'{}')
 
 
+class Empty(Demo):
+    def snapshot(self):
+        return dict(super().snapshot(), machines=[], localOnly=True, skyportFirst=True)
+
+
 if __name__ == '__main__':
     with dashboard.ThreadingHTTPServer((dashboard.HOST, 0), DemoHandler) as server:
         server.address = f'{dashboard.HOST}:{server.server_port}'
-        server.app = Demo()
+        if os.environ.get('JATT_TEST_CIVILIAN'):
+            dashboard.ASCENT = dashboard.ROOT / 'missing-test-content'
+        if not os.environ.get('JATT_TEST_CONNECTED') and 'JATT_SKYPORT_CONTENT' not in os.environ:
+            dashboard.CONTENT = None
+        server.app = Empty() if os.environ.get('JATT_TEST_EMPTY') else Demo()
         print(f'http://{server.address}', flush=True)
         server.serve_forever()

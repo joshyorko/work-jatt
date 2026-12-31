@@ -9,10 +9,16 @@ from jatt_ascent import verified_bytes
 
 # Pin reviewed manifests here. A folder picker or local manifest cannot
 # authorize additional code. Every request also checks the original bytes.
-PLAYERS = {'runtime-v1': 'f0031a1aaaf6aeb60a9a4c7776c1a8f2add784b289c7d10ce52fcd50bfd956fb'}
-TOWERS = {'2.0.0': 'ef0ac3ed38449c3c7b158abadaff941ccad08ab0a2708faf2f3ecb3df6ceecc0'}
-TOWER_FILES = {'tower_near.glb', 'tower_far.glb', 'colliders.json'}
-HOST_FILES = {'waterfront.js', 'harbor.js', 'stations.js', 'tower.js', 'pilot-map.js',
+PLAYERS = {
+    'runtime-debug-v1': 'd56f80b57bc5234b36d699ba517ff2fafed931ac5652fe933d8e7c679cbf4f29',
+    'runtime-v1': 'f0031a1aaaf6aeb60a9a4c7776c1a8f2add784b289c7d10ce52fcd50bfd956fb',
+}
+TOWERS = {
+    '3.0.0': '0cad825c4e8b83e5bc1dd1550d3d74236e604c796ffb8a39a3adc1c462e9ba76',
+    '2.0.0': 'ef0ac3ed38449c3c7b158abadaff941ccad08ab0a2708faf2f3ecb3df6ceecc0',
+}
+TOWER_FILES = {'tower_near.glb', 'tower_far.glb'}
+HOST_FILES = {'waterfront.js', 'harbor.js', 'stations.js', 'tower.js', 'pilot-map.js', 'debug-state.js',
               'sunset.webp', 'asphalt.webp', 'coast.webp', 'west-interior.js', 'west-landing.js'}
 
 
@@ -54,8 +60,10 @@ def resolve(root):
         if raw is None:
             continue
         files = json.loads(raw)['files']
-        pins = {n: files[n]['sha256'] for n in TOWER_FILES}
-        if all(verified_bytes(base, n, pin) is not None for n, pin in pins.items()):
+        names = TOWER_FILES | {'colliders.json'} if version == '2.0.0' else TOWER_FILES
+        pins = {n: files[n]['sha256'] for n in names}
+        if all((data := verified_bytes(base, n, pin)) is not None
+               and len(data) == files[n].get('bytes', len(data)) for n, pin in pins.items()):
             info['tower'] = version
             assets['tower/tower.json'] = (base, 'tower.json', digest)
             assets.update({'tower/'+n: (base, n, pin) for n, pin in pins.items()})

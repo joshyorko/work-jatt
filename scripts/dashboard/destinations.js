@@ -45,16 +45,22 @@ function workspaceDirectory(){
   let profile,seed,places,rows=[],pads,machines,busy,stale,selected,flight,signature,job;
   const key=field=>`jatt.bay.${profile}.${field}`;
   const catalog=el('bay-places');
+  let sandbox;
+  function store(field,value){
+    if(sandbox){sandbox.set(field,value);return true;}
+    try{localStorage.setItem(key(field),JSON.stringify(value));return true;}catch{return false;}
+  }
   let world,confirming;
-  const storedTrip=()=>world?.runtime?load('journey',{}):load('voyage.tower',{});
+  const sharedPlayer=()=>world?.runtime&&!flight?.compatibility;
+  const storedTrip=()=>sharedPlayer()?load('journey',{}):load('voyage.tower',{});
   const activeTrip=()=>['outbound','inbound','station'].includes(storedTrip()?.phase);
   function startPlace(place,mode){
     if(!world?.ready)return;
     if(activeTrip() && mode!=='resume' && !confirming){
       confirming={place,mode};renderPlaces();dialog.scrollTop=0;return;
     }
-    if(!world.runtime&&confirming&&['tower','infinity'].includes(place)){
-      localStorage.setItem(key('voyage.tower'),JSON.stringify({...storedTrip(),phase:'tower',direct:false}));
+    if(!sharedPlayer()&&confirming&&['tower','infinity'].includes(place)){
+      store('voyage.tower',{...storedTrip(),phase:'tower',direct:false});
     }
     dialog.close();
     if(!flight)el('observation').click();
@@ -75,13 +81,13 @@ function workspaceDirectory(){
       add(catalog,'Replace journey',()=>workspace?travelTo(workspace,mode):startPlace(place,mode));
       add(catalog,'Cancel',()=>{confirming=null;renderPlaces();});return;
     }
-    if(activeTrip()&&(world?.passage||world?.runtime))add(catalog,`Resume ${storedTrip().route==='sub'?'Nautilus':'Longwing'} journey`,resume);
+    if(activeTrip()&&(world?.passage||sharedPlayer()))add(catalog,`Resume ${storedTrip().route==='sub'?'Nautilus':'Longwing'} journey`,resume);
     for(const [id,title,detail] of skyportPlaces){
       const item=node('div','','place');item.dataset.place=id;
       const info=node('div');info.append(node('strong',title),node('small',detail));item.append(info);
       const vehicle=id==='wing'||id==='sub';
       const missing=!world?.ready?'Skyport needs WebGL 2. Check graphics acceleration and reload.':
-        vehicle&&!world.passage&&!world.runtime?'Connect a compatible local Ascent folder and restart JATT.':'';
+        vehicle&&!world.passage&&!sharedPlayer()?'Connect a compatible local Ascent folder and restart JATT.':'';
       add(item,'Visit now',()=>startPlace(id,'visit')).disabled=!!missing;
       if(vehicle)add(item,'Travel by vehicle',()=>startPlace(id,'travel')).disabled=!!missing;
       if(missing)item.append(node('small',missing,'place-warning'));
@@ -93,7 +99,7 @@ function workspaceDirectory(){
   function travelTo(identity,guided){
     const row=find(identity);
     if(!row)return open();
-    if(flight&&world?.runtime&&activeTrip()&&!confirming){
+    if(flight&&sharedPlayer()&&activeTrip()&&!confirming){
       confirming={workspace:identity,mode:guided};renderPlaces();dialog.scrollTop=0;return;
     }
     if(flight&&row.signal!=='Stale')flight.visit(row,guided);
@@ -101,6 +107,7 @@ function workspaceDirectory(){
   }
   const label=()=>profile==="work"?"Work":"Personal";
   function load(field,fallback){
+    if(sandbox?.has(field))return sandbox.get(field);
     try{return JSON.parse(localStorage.getItem(key(field))) ?? fallback;}
     catch{return fallback;}
   }
@@ -216,23 +223,21 @@ function workspaceDirectory(){
   }
   return {update,open,find,restore,get pads(){return pads;},get label(){return label();},get seed(){return seed;},get profile(){return profile;},
     setWorld(value){if(world===value)return;world=value;if(dialog.open)renderPlaces();},
-    load,store(field,value){try{localStorage.setItem(key(field),JSON.stringify(value));return true;}catch{return false;}},
+    load,store,experiment(active){sandbox=active?new Map():null;},
     voyage(identity,value){
       if(identity&&(stale || !find(identity)))return null;
       const field=`voyage.${identity||'tower'}`;
-      if(value){
-        try{localStorage.setItem(key(field),JSON.stringify(value));}catch{return null;}
-      }
+      if(value&&!store(field,value))return null;
       return load(field,{});
     },
     layout(identity,value){
       const field=`west.${identity}`;
       if(value && find(identity)?.pad===1 && !stale){
-        try{localStorage.setItem(key(field),JSON.stringify(value));}catch{return null;}
+        if(!store(field,value))return null;
       }
       return load(field)==="briefing"?"briefing":"studio";
     },
     get inspecting(){return dialog.open;},
     attach(controls){flight=controls;},
-    save(point){sessionStorage.setItem(key("return"),JSON.stringify({...point,seed}));}};
+    save(point){if(!sandbox)sessionStorage.setItem(key("return"),JSON.stringify({...point,seed}));}};
 }

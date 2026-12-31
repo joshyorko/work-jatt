@@ -99,7 +99,7 @@ export function openPassage({dialog,canvas,bay,release,reduced,exit,place,mode})
     draw(dt,width,height,{keys,stick}){
       if(!ready||busy)return;
       const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-      worker.postMessage({width,height,forward:axis('KeyW','KeyS')+stick.y,right:axis('KeyD','KeyA')+stick.x,
+      worker.postMessage({width,height,resuming:dt===0,forward:axis('KeyW','KeyS')+stick.y,right:axis('KeyD','KeyA')+stick.x,
         dx,dy,turn:axis('ArrowRight','ArrowLeft'),pitch:axis('ArrowDown','ArrowUp'),brake:keys.has('KeyX')});
       busy=true;dx=dy=0;
     }};
