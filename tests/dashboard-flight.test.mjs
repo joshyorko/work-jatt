@@ -16,8 +16,8 @@ const run=(craft,seconds,keys=[],hz=60)=>{
 };
 
 test("short taps stabilize and precision ignores the camera's dive angle",()=>{
-  for(const name of ["mk85","igor"]){
-    const craft=flightSession(city,name);
+  for(const heavy of [false,true]){
+    const craft=flightSession(city,{heavy});
     run(craft,.5,["Space"]);
     const hover=run(craft,1);
     assert.ok(hover.height>2 && hover.height<8);
@@ -94,8 +94,8 @@ test("the pilot can fly under the bridge, land on it and slide along a wall",()=
 });
 
 test("descending onto each pad is repeatable for light and heavy rigs",()=>{
-  for(const {x,z,y} of city.pads)for(const name of ["mk42","hulkbuster"]){
-    const craft=handling(name,{...city,start:new Vector3(x,y+6,z)});
+  for(const {x,z,y} of city.pads)for(const heavy of [false,true]){
+    const craft=handling({heavy},{...city,start:new Vector3(x,y+6,z)});
     let s;
     for(let i=0;i<210;i++)s=craft.advance(1/60,{lift:-1});
     assert.equal(s.ground,y);
@@ -134,7 +134,7 @@ test("replaying the seed reproduces the skyline and leaves the Tower and approac
     assert.deepEqual(world.pads,city.pads);
     for(const [i,pad] of world.pads.entries()){
       if(!i)continue;
-      const craft=flightSession(world,"igor");
+      const craft=flightSession(world,{heavy:true});
       craft.travel(i);
       let s=craft.advance(.1);
       assert.ok(s.air);
@@ -143,12 +143,12 @@ test("replaying the seed reproduces the skyline and leaves the Tower and approac
       assert.ok(s.pos.distanceTo(pad)<1);
       craft.zoom(200);craft.steer(.7,.2,true);
       const before=craft.advance(.1);
-      const after=flightSession(world,"igor",before.save).advance(0);
+      const after=flightSession(world,{heavy:true},before.save).advance(0);
       assert.deepEqual(after.pos,before.pos);
       assert.equal(after.zoom,before.zoom);
       assert.equal(after.orbit,true);
       for(const bad of [{x:8,z:263,y:106},{y:-1},{x:Infinity}]){
-        const reset=flightSession(world,"igor",{...before.save,...bad});
+        const reset=flightSession(world,{heavy:true},{...before.save,...bad});
         assert.deepEqual(reset.advance(0).pos,world.start);
       }
     }
@@ -168,8 +168,8 @@ test("replaying the seed reproduces the skyline and leaves the Tower and approac
 
 test("the whole time trial can be flown using only normal controls",()=>{
   for(const city of [harbor(),harbor(1),harbor(82)])
-  for(const name of ["mk85","igor"]){
-    const craft=flightSession(city,name),lap=circuit(city.start);
+  for(const heavy of [false,true]){
+    const craft=flightSession(city,{heavy}),lap=circuit(city.start);
     let s=craft.advance(0),gate=lap(s.pos),yaw=0,pitch=0;
     const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
     for(let j=0;j<750&&!gate.complete;j++){
@@ -188,7 +188,7 @@ test("the whole time trial can be flown using only normal controls",()=>{
       s=craft.advance(.1);
       gate=lap(s.pos);
     }
-    assert.ok(gate.complete,name+" stopped at gate "+gate.count);
+    assert.ok(gate.complete,`heavy=${heavy} stopped at gate ${gate.count}`);
     assert.equal(gate.count,10);
   }
 });

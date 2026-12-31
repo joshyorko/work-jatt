@@ -658,6 +658,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps(self.server.app.snapshot()).encode())
         if self.path == "/health":
             return self.reply(200, b'{"app":"jatt-v1"}')
+        if self.path == "/skyport.json":
+            ready = all(verified_bytes(ASCENT, *item) is not None for item in ASCENT_FILES.values())
+            return self.reply(200, json.dumps({"ascent": ready}).encode())
         service = re.fullmatch(r"/connect/([0-9a-f]{64})/(t3|webtop)/(\d{1,5})", self.path)
         if service:
             if self.headers.get("Sec-Fetch-Site") != "same-origin" or self.headers.get("Sec-Fetch-User") != "?1":
@@ -689,6 +692,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/coast.webp": ("coast.webp", "image/webp"),
                   "/asphalt.webp": ("asphalt.webp", "image/webp"),
                   "/pilot.js": ("pilot.js", "text/javascript"),
+                  "/motion.js": ("motion.js", "text/javascript"),
+                  "/civilian.js": ("civilian.js", "text/javascript"),
+                  "/ascent-adapter.js": ("ascent-adapter.js", "text/javascript"),
+                  "/avatars.js": ("avatars.js", "text/javascript"),
                   "/combat.js": ("combat.js", "text/javascript"),
                   "/bund.webp": ("bund.webp", "image/webp"),
                   "/wardens.js": ("wardens.js", "text/javascript"),

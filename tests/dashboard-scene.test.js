@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const read = name => fs.readFileSync(path.join(__dirname, "../scripts/dashboard", name), "utf8");
-const scene = read("wardens.js") + read("scene.js");
+const scene = read("avatars.js") + read("wardens.js") + read("scene.js");
 const one = {profile:"work", id:"one", port:1234};
 const two = {profile:"work", id:"two"};
 
@@ -210,7 +210,7 @@ test("armory switches suits and rivals, cycles weapons, and cleans up on close",
   env.document.removeEventListener=()=>{};
   env.ResizeObserver=class {observe(){} disconnect(){}};
   let viewport;
-  const gallery={insertBefore(c){viewport=c;},classList:{add(){},toggle(){},remove(){}},showModal(){this.open=true;}};
+  const gallery={addEventListener(){},removeEventListener(){},insertBefore(c){viewport=c;},classList:{add(){},toggle(){},remove(){}},showModal(){this.open=true;}};
   const casts=[];
   const keys=new Set();
   let selected;
@@ -269,6 +269,29 @@ test("armory switches suits and rivals, cycles weapons, and cleans up on close",
   assert.equal(frames.size,1);
   gallery.onclose();
   assert.equal(frames.size,0);
+  armors.roster=vm.runInContext("crewRoster",env);
+  env.openArmory(gallery,armors,motion,()=>{},"mk42");
+  assert.equal(casts.at(-1).name,"courier");
+  assert.equal(el("loadout").hidden,true);
+  el("armor-next").onclick();
+  assert.equal(casts.at(-1).name,"survey");
+  el("spar").onclick();
+  assert.equal(casts.at(-1).name,"courier");
+  gallery.onclose();
+});
+
+test("public flyouts take off, coast and stop without a connected simulator",async()=>{
+  const {flypast,pilot}=await import("../scripts/dashboard/pilot.js");
+  const pass=flypast({},"launch");
+  assert.ok(pass(.35).now.height>0);
+  assert.ok(pass(1).now.forward>0);
+  assert.ok(pass(3.6).now.speed<.01);
+  assert.equal(pass(3.6).progress,1);
+  const engine=pilot({});
+  engine.keys.add("Space");engine.advance(.1);
+  engine.keys.clear();engine.keys.add("ControlLeft");
+  for(let i=0;i<10;i++)engine.advance(.1);
+  assert.equal(engine.advance(0).height,0);
 });
 
 // Run public input and timing logic without requiring the private simulator.
@@ -282,7 +305,7 @@ async function flightFixture(move) {
 test("the pilot advances both Ascent steps at 120 Hz and clips long background frames",async()=>{
   const frames=[];
   const {pilot}=await flightFixture((s,dt)=>frames.push({boost:s.hardware.boost,coast:s.coasting,dt}));
-  const craft=pilot("igor");
+  const craft=pilot({heavy:true});
   craft.keys.add("KeyL");
   craft.advance(1/240);
   assert.equal(frames.length,0);
@@ -342,7 +365,7 @@ test("tap jumps, hold engages the pilot, release hovers and guard descends",()=>
 
 function bout(pilot) {
   const env=vm.createContext({});
-  vm.runInContext(read("combat.js"),env);
+  vm.runInContext(read("avatars.js")+read("combat.js"),env);
   const match=env.createMatch("mk85","hulkbuster",2,pilot);
   match.frames=count=>{for(let i=0;i<count;i++)match.advance(1/60);};
   match.tap=key=>{match.set(key,true);match.set(key,false);};

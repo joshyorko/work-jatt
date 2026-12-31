@@ -64,8 +64,8 @@ JATT_DASHBOARD_ONLY=1 node tests/dashboard-trip.cjs
 JATT_VULKAN=1 node tests/dashboard-trip.cjs
 ```
 
-Omit `JATT_VULKAN` on other graphics stacks. The full run needs the verified
-local Ascent checkout. To record an uncut trip, install the Playwright FFmpeg
+Omit `JATT_VULKAN` on other graphics stacks. The full run works with either
+pilot provider. To record an uncut trip, install the Playwright FFmpeg
 helper with `"$tools/node_modules/.bin/playwright-core" install ffmpeg` and set
 `JATT_CAPTURE_DIR` to a private directory outside the repository. The recording
 run ends on return to the Tower. The ordinary run also removes a destination
@@ -86,7 +86,7 @@ the West roof. The log below omits identifiers.
 | Deliberate editor requests | `vscode`, `vscode-insiders` | `vscode`, `vscode-insiders` |
 | Return and reload | `[]` | `[]` |
 
-The fallback checks blocked Ascent imports and disabled WebGL 2 separately.
+The fallback checks disabled Ascent availability and WebGL 2 separately.
 Both inspected synthetic machines, changed profiles, disconnected and
 reconnected without sending actions. Python tests checked service redirects
 and rejected stale requests with simulated providers. These checks do not
@@ -164,3 +164,21 @@ had 32 geometries, 16 textures, 691 DOM nodes and 164 listeners. Used JS
 heap rose from 11.82 to 12.32 MiB. The sample cannot establish a long-term
 plateau or measure driver memory. GPU resource counts vary with the loaded
 scene, so compare returns within the same session.
+
+## Pilot providers
+
+`node tests/skyport-avatars.cjs` uses a temporary game root and a disposable
+browser profile. It requires both civilian palettes to render, with no private
+requests for a missing or invalid root. To exercise connection, disconnection,
+reconnection and a missing model during load, set `JATT_ASCENT_ROOT` to a
+verified game directory. To compare all 14 connected selections in their four
+loadout states, also set `JATT_BASELINE` to a clean checkout of `d82aeba`.
+Use the same browser and graphics backend for both. The test reads the actual
+turntable pixels in reduced motion. Static views cannot establish animation
+or timing equivalence.
+
+The provider supplies a root and `pose(name, profile, options)` returning
+core, feet, hands and palm anchors. The connected adapter supplies optional
+flight simulation for flyouts and duels. The harbor owns collision, camera,
+travel and streaming in both modes. See the separate [landing beacon
+fixture](../tests/art/README.md) for fixed-camera prop comparisons.

@@ -13,7 +13,7 @@ function createMatch(hero, rival, weapon=0, pilot=null) {
     name,side,face:side,x:-side*2.13,y:0,vx:0,vy:0,hp:100,energy:80,guard:false,
     stun:0,move:null,chain:0,combo:0,hitAt:-1,flash:0,step:0,buffer:null,
     engine:pilot?.(name),lifting:0,flight:null,
-    heavy:["hulkbuster","igor"].includes(name),weapon:side===1?weapon:1
+    heavy:!!WARDENS[name]?.heavy,weapon:side===1?weapon:1
   });
   const m={round:1,wins:[0,0],time:0,phase:"ready",tally:0,paused:false,shots:[],effects:[]};
   const held=new Set();
@@ -141,7 +141,7 @@ function createMatch(hero, rival, weapon=0, pilot=null) {
     if(f.stun) {f.flight=null;return false;}
     if(!f.flight && (!f.y || f.lifting<.18))return false;
     const {keys,sync,advance}=f.engine;
-    // The arena compresses eight metres of Ascent travel into one.
+    // The arena compresses eight metres of travel into one.
     const scale=8;
     sync(f.x*scale,f.y*scale,f.vx*scale,f.vy*scale);
     keys.clear();

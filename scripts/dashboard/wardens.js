@@ -1,31 +1,3 @@
-// Hardware and light profiles for the Ascent flight rigs.
-// Colors are linear: plate, trim and light.
-const WARDENS = {
-  midas:        {plate:[.86,.62,.24], trim:[.13,.12,.13], light:[1,.80,.42], move:"gild"},
-  striker:      {plate:[.88,.42,.10], trim:[.20,.22,.25], light:[1,.66,.32], bulk:1.2, move:"slam"},
-  silver:       {plate:[.84,.87,.92], trim:[.13,.20,.36], light:[.50,.78,1], move:"sweep"},
-  friday:       {plate:[.034,.105,.205], trim:[.81,.83,.87], light:[1,.72,.44], bulk:.9, move:"scan"},
-  jarvis:       {plate:[.12,.28,.62], trim:[.72,.80,.88], light:[.42,.88,1], bulk:.94, move:"dissolve"},
-  hulkbuster:   {plate:[.58,.025,.012], trim:[.89,.5,.13], light:[.59,.92,1], bulk:1.5, tall:1.14, move:"slam"},
-  heartbreaker: {plate:[.57,.025,.018], trim:[.81,.67,.32], light:[1,.46,.74], bulk:1.1, move:"pillar"},
-  shotgun:      {plate:[.095,.11,.14], trim:[.32,.35,.38], light:[1,.88,.62], move:"boom"},
-  gemini:       {plate:[.90,.89,.86], trim:[.36,.28,.58], light:[.74,.62,1], move:"orbit"},
-  redsnapper:   {plate:[.80,.32,.24], trim:[.12,.34,.38], light:[.42,1,.88], move:"fish"},
-  igor:         {plate:[.24,.40,.58], trim:[.52,.44,.34], light:[.58,.92,1], bulk:1.42, tall:1.08, move:"heave"},
-  bones:        {plate:[.82,.78,.68], trim:[.08,.08,.09], light:[.50,1,.66], bulk:.84, move:"scatter"}
-};
-const WARDEN_NAMES = Object.keys(WARDENS);
-// Any machine numbered 85 wears the mk85.
-WARDENS.mk85 = {light:[.36,.92,1], move:"forge"};
-WARDENS.mk42 = {light:[.95,.86,.68], move:"sweep"};
-function wardenFor(id) {
-  const [,name,number] = /^mark-([a-z]+)-(\d+)$/.exec(id) || [];
-  if (number==="42") return {name:"mk42",number};
-  if (number==="85") return {name:"mk85", number};
-  if (WARDENS[name]) return {name, number};
-  const sum = [...id].reduce((total,c) => total+c.charCodeAt(0),0);
-  return {name:WARDEN_NAMES[sum%WARDEN_NAMES.length], number:String(sum%99+1).padStart(2,"0")};
-}
 // Left arm, elbow, right arm, elbow, left leg, knee, right leg, knee.
 // Arms and legs open outward. Elbows and knees bend forward and back.
 // Then the torso's lean, twist and tilt, and the head's nod and turn.
@@ -60,7 +32,7 @@ function warders(surface,redraw=()=>{}) {
     studio=ready;
     if (world) studio.light(world);
     redraw();
-  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"Skyport off · Restart Chrome, then check chrome://gpu":"Skyport off · Check local Ascent files and restart JATT"); console.warn("Ascent unavailable",error); redraw(); });
+  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"Skyport off · Restart Chrome, then check chrome://gpu":"Skyport off · Reload the dashboard to retry"); console.warn("Skyport unavailable",error); redraw(); });
   // x,y is the middle of the body and size its height, both in CSS pixels.
   function warden(name,{ctx=surface,x,y,size,stance=STANCES.stand,angle=0,yaw=.35,pitch=0,t=0,power=1,apart=0,opacity=1,surge=0,staff=0,thrust=0,detail=1.5,combat=null,aim=0,weapon=null,deploy=1,track=name,air=thrust>0,travel=null,inspection=0}) {
     const w=WARDENS[name], tall=size*(w.tall||1), light=w.light.map(v=>v*255);
@@ -114,11 +86,11 @@ function warders(surface,redraw=()=>{}) {
       y:y-(tall-size)/2+dx*Math.sin(angle)+dy*Math.cos(angle)});
     return {core:screen(cx,cy),hands:hands.map(p=>screen(p.x*span*.5,-p.y*span*.5))};
   }
-  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
+  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get roster(){return studio?.roster;},get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
 }
 async function stage(redraw,report) {
-  const [T,{loadFlight},{coat},{preset},{flightDeck},{pilot,flypast},{fitProjector},{freeFlight}]=await Promise.all([
-    import("/three.module.min.js"),import("/flight.js"),import("/ascent/assembly.js"),import("/ascent/arsenal.js"),import("/arena.js"),import("/pilot.js"),import("/hardware.js"),import("/free-flight.js")
+  const [T,{flightDeck},{pilot,flypast},{freeFlight}]=await Promise.all([
+    import("/three.module.min.js"),import("/arena.js"),import("/pilot.js"),import("/free-flight.js")
   ]);
   const canvas=document.createElement("canvas");
   const context=canvas.getContext("webgl2",{alpha:true,antialias:true}) ||
@@ -136,10 +108,11 @@ async function stage(redraw,report) {
   sunset.src="/sunset.webp";
   const [,sky]=await Promise.all([city.decode(),sunset.decode().then(()=>sunset,()=>city)]);
   const renderDeck=flightDeck(renderer,city);
+  const avatar=await selectAvatar(T,renderer);
   let harbor;
   const flights=new Map();
   function sample(track,name,time) {
-    if(flights.get(track)?.name!==name) flights.set(track,{name,run:flypast(name,track)});
+    if(flights.get(track)?.name!==name) flights.set(track,{name,run:flypast(WARDENS[name],track,avatar.physics)});
     return flights.get(track).run(time);
   }
   function deck(ctx,w,h,time,pan,impact) {
@@ -153,34 +126,14 @@ async function stage(redraw,report) {
     ctx.drawImage(renderer.domElement,0,side-height,width,height,0,0,w,h);
   }
   renderer.domElement.addEventListener("webglcontextlost",()=>{lost=true;report("Restoring graphics…");});
-  renderer.domElement.addEventListener("webglcontextrestored",()=>{lost=false;report("");lit=null;if (skyLight) light(skyLight);redraw();});
+  renderer.domElement.addEventListener("webglcontextrestored",()=>{
+    lost=false;report("");lit=environment=null;
+    if(skyLight)light(skyLight);
+    redraw();
+    document.getElementById("armory").dispatchEvent(new Event("skyport:restored"));
+  });
   const scene=new T.Scene();
-  const build={coat:{value:new T.Color()},trim:{value:new T.Color()},finish:{value:0}};
-  const nano={nanoBoot:{value:1},nanoFrame:{value:new T.Matrix4()}};
-  const weapons=[0,1,2].map(code=>fitProjector(scene,preset,code));
-  const prepared=new WeakSet();
-  function assembles(material) {
-    if (prepared.has(material)) return material;
-    prepared.add(material);
-    material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,build);
-      if (material.map && !material.emissiveMap) {
-        shader.fragmentShader="uniform vec3 coat,trim;uniform float finish;\n"+shader.fragmentShader.replace(
-          "#include <map_fragment>",`#include <map_fragment>
-          float sat=clamp((diffuseColor.r-diffuseColor.g)/max(.001,diffuseColor.r),0.,1.);
-          float lacquer=smoothstep(.26,.67,sat);
-          float value=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
-          diffuseColor.rgb*=1.+lacquer*vec3(3.55,1.85,1.3);
-          vec3 rim=mix(trim,coat,smoothstep(.20,.73,sat));
-          float boost=mix(1.05,4.2,lacquer);
-          diffuseColor.rgb=mix(diffuseColor.rgb,rim*value*boost,finish*smoothstep(.006,.045,value));`);
-      }
-    };
-    coat(material,false,nano);
-    return material;
-  }
-  const [mk85,mk42]=await Promise.all(["flight","Mark42"].map(file=>loadFlight(renderer,assembles,file)));
-  scene.add(mk85.root,mk42.root);
+  scene.add(avatar.root);
   const camera=new T.PerspectiveCamera(20,1,1,20);
   camera.position.z=1.45/Math.tan(Math.PI/18);
   const key=new T.DirectionalLight(), rim=new T.DirectionalLight(), fill=new T.DirectionalLight();
@@ -221,30 +174,15 @@ async function stage(redraw,report) {
     fill.color.setRGB(.55,.7,1);fill.intensity=.82;fill.position.set(-3,.6,2.5);
   }
   function prepare(name,options) {
-    const {shadow,apart}=options;
-    const rig=["mk42","midas","striker","gemini","igor","silver"].includes(name) ? mk42 : mk85;
-    (rig===mk85?mk42:mk85).hide();
-    mk85.root.visible=rig===mk85;
-    mk42.root.visible=rig===mk42;
-    const joints=rig.pose(name,WARDENS[name],options);
-    const {hands,axes,frame}=joints;
-    nano.nanoBoot.value=1-apart;
-    nano.nanoFrame.value.copy(frame);
-    const weapon=options.weapon;
-    weapons.forEach((show,i)=>show({novaCharge:options.surge,pulse:options.surge},
-      i===weapon?.code?weapon.open:0,hands,axes));
-    build.finish.value=name.startsWith("mk")?0:.88;
-    build.trim.value.setRGB(...(WARDENS[name].trim||[1,1,1]));
-    build.coat.value.setRGB(...(WARDENS[name].plate||[1,1,1]));
-    key.castShadow=shadow;
-    return joints;
+    key.castShadow=options.shadow;
+    return avatar.pose(name,WARDENS[name],options);
   }
   function fly(name,seed,saved) {
     if(!harbor || harbor.seed!==seed){
       harbor?.dispose();
       harbor=freeFlight(renderer,scene,sky,seed);
     }
-    const craft=harbor.launch(name,saved);
+    const craft=harbor.launch(WARDENS[name],saved);
     const pose=s=>prepare(name,{track:"harbor",stance:STANCES.stand,t:s.time*1000,
       yaw:s.yaw-Math.PI,pitch:0,angle:0,air:s.air,travel:s,power:1,deploy:1,aim:0,
       thrust:s.air?s.drive:0,inspection:0,surge:s.boost?.3:0,apart:0,shadow:true});
@@ -269,34 +207,19 @@ async function stage(redraw,report) {
     }
     return {source:renderer.domElement,core,hands:hands.map(p=>p.project(camera)),feet};
   }
-  return {render,light,deck,pilot,fly,sample,ready:()=>!lost && !!environment};
+  return {render,light,deck,pilot:name=>pilot(WARDENS[name],avatar.physics),fly,sample,roster:avatar.roster,ready:()=>!lost && !!environment};
 }
 
 // A private, local turntable. It shares the landscape renderer and has no job controls.
-function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
+function openArmory(dialog,armors,reduced,resume,initial,bay) {
   const el=id=>document.getElementById(id);
   const canvas=el("turntable"),ctx=canvas.getContext("2d");
-  const roster=[
-    ["mk85","Mark 85","Ascent / Nanotech"],
-    ["mk42","Mark 42","Ascent / Magnetic"],
-    ["hulkbuster","Hulkbuster","Heavy / Impact"],
-    ["silver","Silver","Interceptor / Blade array"],
-    ["midas","Midas","Gold / Solar"],
-    ["striker","Striker","Siege / Impact drivers"],
-    ["gemini","Gemini","Orbital / Twin boosters"],
-    ["heartbreaker","Heartbreaker","Artillery / Amplifier"],
-    ["redsnapper","Red Snapper","Recovery / Pincers"],
-    ["shotgun","Shotgun","Pursuit / Supersonic"],
-    ["igor","Igor","Heavy / Load lifter"],
-    ["bones","Bones","Modular / Scatter"],
-    ["friday","Friday","Recon / Wideband"],
-    ["jarvis","Jarvis","Projection / Phase shift"]
-  ];
+  const roster=armors.roster || ascentRoster;
   let index=Math.max(0,roster.findIndex(row=>row[0]===initial)), yaw=0, start=0, clock=0, last, frame, pointer, moved=false;
   const spar=el("spar"), loadout=el("loadout");
   const weapons=["Deploy","Pulse","Prism","Nova"];
   let preset=0, equip=0;
-  let duel=false, choosing=false, rival=index===2?0:2;
+  let duel=false, choosing=false, rival=index===0?Math.min(2,roster.length-1):0;
   const fly=el("flight-mode");
   let craft=null,previousFlight,destination,position;
   const flightKeys={KeyQ:"ControlLeft",KeyE:"Space",ShiftRight:"ShiftLeft",ControlRight:"ControlLeft"};
@@ -543,7 +466,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     } else {
       index=(index+delta+roster.length)%roster.length;
     }
-    loadout.hidden=duel||choosing;
+    loadout.hidden=duel||choosing||roster===crewRoster;
     fly.hidden=duel||choosing;
     loadout.textContent=weapons[preset];
 
@@ -620,11 +543,11 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
       const open=preset&&!choosing?Math.min(equipPhase,formation):0;
       armors.warden(name,{ctx,x,y:y+(size-fit)*.5,size:fit,yaw:angle,t:reduced.matches?0:clock,
         track:"gallery-"+name,stance:blend("stand","hover",open*.72),
-        inspection:open,deploy:Math.min(1,age/1.12),apart:name==="mk85"?1-formation:0,
+        inspection:open,deploy:Math.min(1,age/1.12),apart:WARDENS[name].assemble?1-formation:0,
         weapon:{code:preset-1,open},surge:open*(.44+.35*Math.sin(age*2.8)),detail:1.25});
     }
-    el("armor-hint").textContent=armors.failed?"Ascent unavailable":
-      !armors.ready?"Loading Ascent…":choosing?"Choose opponent":"Drag to rotate";
+    el("armor-hint").textContent=armors.failed?"Skyport unavailable":
+      !armors.ready?"Loading Skyport…":choosing?"Choose opponent":"Drag to rotate";
     if (!armors.failed && (!reduced.matches || !armors.ready)) frame=requestAnimationFrame(paint);
   }
   const refresh=()=>{last=undefined;paint();};
@@ -657,7 +580,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
       duel=true;
     } else {
       choosing=true;
-      if (rival===index) rival=index===2?0:2;
+      if (rival===index) rival=(index+1)%roster.length;
     }
     dialog.classList.toggle("duel",duel);
     spar.textContent=duel?"Armory":choosing?"Start fight":"Fight";
@@ -722,6 +645,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
     el("armor-prev").setAttribute("aria-label","Previous armor");
     el("armor-next").setAttribute("aria-label","Next armor");
     reduced.removeEventListener("change",refresh);
+    dialog.removeEventListener("skyport:restored",refresh);
     document.removeEventListener("visibilitychange",visibility);
     resume();
   };
@@ -729,6 +653,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   resume();
   observer.observe(canvas);
   reduced.addEventListener("change",refresh);
+  dialog.addEventListener("skyport:restored",refresh);
   document.addEventListener("visibilitychange",visibility);
   select(0);
 }

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Skyport · Landing beacon</title>
+<style>
+  body{background:#0c1421;color:#d4f5ff;font:16px system-ui;margin:4vw}
+  canvas{width:min(100%,1280px);height:auto}p{max-width:1280px;display:flex;justify-content:space-around}
+</style>
+<h1>Skyport · Landing beacon</h1>
+<canvas width="1280" height="640"></canvas>
+<p><span>Detail · 1.5 m</span><span>Approach · 12 m</span></p>
+<output></output>
+<script type="module">
+import * as T from './three.module.min.js';
+import {beacon} from './beacon.js';
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,canvas:document.querySelector('canvas')});
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.02,80);
+scene.background=new T.Color(0x27374d);
+const sun=new T.DirectionalLight(0xfff3dc,3.4);
+sun.position.set(3,5,2);
+const prop=beacon(T);
+scene.add(prop,sun,new T.HemisphereLight(0xe2efff,0x576886,1.65));
+const floor=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x425364}));
+floor.rotation.x=-Math.PI/2;floor.position.y=-.001;scene.add(floor);
+renderer.setScissorTest(true);
+for(const [i,distance] of [1.5,12].entries()){
+  camera.position.set(.45,.32,1).setLength(distance);camera.position.y+=.42;
+  camera.lookAt(0,.42,0);
+  renderer.setViewport(i*640,0,640,640);renderer.setScissor(i*640,0,640,640);
+  renderer.render(scene,camera);
+}
+const {calls,triangles}=renderer.info.render;
+document.querySelector('output').textContent=`Prop · ${calls-1} calls · ${triangles-2} triangles`;
+</script>

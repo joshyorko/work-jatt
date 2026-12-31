@@ -38,6 +38,7 @@ class DashboardTest(unittest.TestCase):
                 "/", "/app.js", "/wardens.js", "/three.module.min.js", "/three.core.min.js",
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
                 "/places.js", "/west-landing.js", "/west-interior.js", "/west-interior.js?retry=1",
+                "/skyport.json", "/avatars.js", "/civilian.js", "/motion.js", "/ascent-adapter.js",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
                 "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",
@@ -47,6 +48,15 @@ class DashboardTest(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 response.read()
             spawn.assert_not_called()
+
+    def test_skyport_reports_only_complete_local_compatibility(self):
+        with patch.object(dashboard, "ASCENT", ROOT), patch.dict(dashboard.ASCENT_FILES, {}, clear=True):
+            route = "/ascent/test.js"
+            good = dashboard.hashlib.sha256((ROOT / "README.md").read_bytes()).hexdigest()
+            for name, pin, ready in [("absent",good,False),("README.md","0"*64,False),
+                                     ("README.md",good,True),("absent",good,False)]:
+                dashboard.ASCENT_FILES[route]=(name,pin)
+                self.assertEqual(json.load(self.request("/skyport.json")), {"ascent": ready})
 
     def test_local_flight_assets_are_scoped_and_verified(self):
         route = "/ascent/flight.glb"

@@ -15,6 +15,8 @@ async function session(browser,url,{touch=false,record=false}={}){
   page.on("request",r=>{
     const u=new URL(r.url());
     if(r.method()!=="GET" || u.pathname.startsWith("/connect/"))actions.push(u.pathname);
+    if(process.env.JATT_STANDALONE && (u.pathname.startsWith("/ascent/") || u.hostname && u.hostname!=="127.0.0.1"))
+      errors.push("Unexpected dependency: "+u.pathname);
     if(u.pathname.startsWith("/west-"))requests.push(u.pathname+u.search);
   });
   page.on("pageerror",e=>errors.push(e.message));
@@ -128,7 +130,8 @@ async function interruption(browser,url){
 }
 
 async function main(){
-  const demo=spawn("python3",["-B",path.join(__dirname,"dashboard_demo.py")],{stdio:["ignore","pipe","inherit"]});
+  const env=process.env.JATT_STANDALONE?{...process.env,JATT_ASCENT_ROOT:"/dev/null"}:process.env;
+  const demo=spawn("python3",["-B",path.join(__dirname,"dashboard_demo.py")],{env,stdio:["ignore","pipe","inherit"]});
   try{
     const url=String((await once(demo.stdout,"data"))[0]).trim();
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);

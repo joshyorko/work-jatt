@@ -7,9 +7,9 @@ import {westPlace} from "./places.js";
 const {clamp,damp,smoothstep}=T.MathUtils;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-export function flightSession(world,name,saved) {
+export function flightSession(world,profile,saved) {
   const keys=new Set();
-  let player=handling(name,world);
+  let player=handling(profile,world);
   let yaw=0,pitch=0,aim=0,angle=0,orbit=0,tilt=0,look=0,high=0;
   let parked=false,zoom=1;
   let destination=null;
@@ -35,7 +35,7 @@ export function flightSession(world,name,saved) {
   function reset(index=0){
     keys.clear();
     destination=null;
-    player=handling(name,world,new T.Vector3().copy(world.pads[index]));
+    player=handling(profile,world,new T.Vector3().copy(world.pads[index]));
     stick.x=stick.y=0;
     aim=yaw=pitch=look=high=0;zoom=1;
     recenter();
@@ -47,7 +47,7 @@ export function flightSession(world,name,saved) {
   }
   if(saved && [saved.x,saved.y,saved.z,saved.yaw,saved.pitch,saved.zoom,saved.orbit,saved.tilt].every(Number.isFinite)
      && world.canStand(saved)){
-    player=handling(name,world,new T.Vector3().copy(saved),saved.yaw);
+    player=handling(profile,world,new T.Vector3().copy(saved),saved.yaw);
     yaw=aim=saved.yaw;
     pitch=angle=clamp(saved.pitch,-1.31,1.31);
     zoom=clamp(saved.zoom,.75,1.82);
@@ -244,8 +244,8 @@ export function freeFlight(renderer,scene,sky,seed) {
     city.add(group);
     return group;
   });
-  function launch(name,saved){
-    const craft=flightSession(world,name,saved),follow=chase(world);
+  function launch(profile,saved){
+    const craft=flightSession(world,profile,saved),follow=chase(world);
     const west=westPlace(city,world.pads[1],renderer);
     let lap=null,elapsed=0,started=null;
     function home(course=false){
