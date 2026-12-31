@@ -224,7 +224,11 @@ class Dashboard:
                         continue
                     vm_id = record["identity"]["machineId"]
                     try:
-                        vm = cluster.get("vm", vm_id)
+                        # Devsy can retain a workspace after its Harvester VM is gone.
+                        # Only a confirmed absence should remove the machine from view.
+                        vm = cluster.get("vm", vm_id, missing_ok=True)
+                        if vm is None:
+                            continue
                         state = vm["status"]["printableStatus"]
                     except (KeyError, OSError, ValueError, subprocess.SubprocessError):
                         state = "Unknown"

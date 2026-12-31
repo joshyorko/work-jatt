@@ -120,6 +120,11 @@ must point outside the checkout. Store proof privately. Recheck cleanup.
 
 ## Decisions and dated evidence
 
+- **2026-12-31 · missing machines.** A Devsy workspace record can outlive its
+  Harvester VM. A synthetic inventory check covers a stopped VM, an unavailable
+  provider lookup, confirmed absence and reappearance. Only confirmed absence
+  removes the card and destination. Keep launch records intact. The browser
+  regression checks that losing a workspace closes its inspection panel.
 - **2026-12-31 · player continuity.** The old harbor controller felt different
   from the reference. Key remapping preserved that difference; separate fitting
   and travel players broke continuity. Chose the shared controller with host map

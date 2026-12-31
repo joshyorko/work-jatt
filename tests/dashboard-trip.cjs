@@ -57,7 +57,9 @@ async function inventoryChecks(browser,url,missing){
   assert.equal(await page.inputValue("#directory select"),"vscode-insiders");
   await page.evaluate(()=>publish([]));
   await page.waitForSelector("#directory",{state:"hidden"});
+  assert.equal(await page.locator("#machines .machine").count(),0);
   await page.click("#destinations");
+  assert.equal(await page.locator("#bay-entries .destination").count(),0);
   assert.match(await page.textContent("#bay-entries"),/No verified Personal/);
   assert.deepEqual(requests,[]);
   console.log(missing?"Missing Ascent":"No WebGL 2","inventory and profile changes",requests);
