@@ -85,7 +85,7 @@ async function trip(browser,url,touch){
   page.on("pageerror",error=>errors.push(error.message));
   try{
     await page.goto(url);
-    await click("#observation");
+    await page.getByRole("button",{name:"Enter Skyport",exact:true})[touch?"tap":"click"]();
     await wait("#flight-world");
     await still("tower");
     if(touch)await click("#bay-list");

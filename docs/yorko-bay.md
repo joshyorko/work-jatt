@@ -1,4 +1,4 @@
-# Yorko Bay trip checks
+# Skyport trip checks in Yorko Bay
 
 The [Tower controls](../README.md#yorko-tower) cover both routes. The
 dashboard owns every machine action. The 3D view gets roof assignments,

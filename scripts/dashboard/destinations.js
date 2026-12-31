@@ -49,7 +49,7 @@ function workspaceDirectory(){
     seed=seedInput.valueAsNumber=value;
     localStorage.setItem(key("seed"),String(seed));
     sessionStorage.removeItem(key("return"));
-    el("bay-feedback").textContent=`Map ${seed} ready. Enter the observation deck to explore.`;
+    el("bay-feedback").textContent=`Map ${seed} ready. Enter Skyport to explore.`;
   }
   el("bay-map").onsubmit=e=>{e.preventDefault();setSeed(seedInput.valueAsNumber);};
   el("bay-random").onclick=()=>setSeed(1+(seed+Math.floor(Math.random()*2147483645))%2147483646);
@@ -81,7 +81,7 @@ function workspaceDirectory(){
     const focused=document.activeElement;
     const focusKey=entries.contains(focused) && focused.dataset.focus;
     entries.replaceChildren();
-    el("bay-profile").textContent=`Yorko Bay · ${label()}`;
+    el("bay-profile").textContent=`Skyport · Yorko Bay · ${label()}`;
     el("directory-heading").textContent=row?`${roofs[row.pad]} roof · ${row.signal}`:"Destinations";
     el("bay-map").hidden=!!flight || !!row;
     el("bay-back").hidden=!row;

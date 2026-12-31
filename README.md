@@ -30,6 +30,10 @@ once to pick up automatic refresh.
 
 ### Yorko Tower
 
+Skyport is Work-JATT’s optional 3D view of your workspaces in Yorko Bay.
+Choose **Enter Skyport** next to **Machines** to start on Yorko Tower’s
+observation deck or resume your last landing.
+
 Choose **Destinations** next to **Machines** to inspect a workspace without
 flying. Check the profile and workspace ID before opening a tool. **Open T3**
 and **Open Webtop** open connected services in a new tab. If the desktop is
@@ -37,8 +41,8 @@ disconnected, choose **Connect Webtop**, then **Open Webtop** when ready.
 To start a disconnected T3 service, use the machine card. The editor picker
 shares the current profile's IDE setting with the dashboard.
 
-With local 3D available, choose **Observation deck**. Walk with WASD or the
-touch stick. The console is ahead on the right. Walk in through the open side
+In Skyport, walk with WASD or the touch stick. The console is ahead on the
+right. Walk in through the open side
 and choose **Use console**. Back out the same way. You can also open
 **Destinations** anywhere in free flight.
 
@@ -68,7 +72,7 @@ The sun or moon opens the armory with Mark 85, even with no machines running.
 Drag to rotate, use left and right to switch suits, or up and down to turn.
 **Deploy** cycles Pulse, Prism, Nova and unarmed.
 
-Choose **Fly** to explore Yorko Bay. Hold **Space** or **Lift** to leave
+Choose **Fly** in the armory to enter Skyport. Hold **Space** or **Lift** to leave
 the roof. Release the controls to hover. Tap a direction to nudge the suit
 or hold it to accelerate. Hold **C** to line up a rooftop landing, then hold
 **Q** to descend. Over water, the suit skims the surface.

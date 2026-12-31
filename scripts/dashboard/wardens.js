@@ -55,12 +55,12 @@ function warders(surface,redraw=()=>{}) {
   let world, studio, failed=!window.WebGL2RenderingContext;
   const status=document.getElementById("flight-status");
   const report=message=>{status.hidden=!message;status.textContent=message;};
-  if (failed) report("3D off · Enable graphics acceleration and restart Chrome");
+  if (failed) report("Skyport off · Enable graphics acceleration and restart Chrome");
   if (window.WebGL2RenderingContext) stage(redraw,report).then(ready=>{
     studio=ready;
     if (world) studio.light(world);
     redraw();
-  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"3D off · Restart Chrome, then check chrome://gpu":"3D off · Restart JATT and check the local Ascent files"); console.warn("Ascent unavailable",error); redraw(); });
+  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"Skyport off · Restart Chrome, then check chrome://gpu":"Skyport off · Check local Ascent files and restart JATT"); console.warn("Ascent unavailable",error); redraw(); });
   // x,y is the middle of the body and size its height, both in CSS pixels.
   function warden(name,{ctx=surface,x,y,size,stance=STANCES.stand,angle=0,yaw=.35,pitch=0,t=0,power=1,apart=0,opacity=1,surge=0,staff=0,thrust=0,detail=1.5,combat=null,aim=0,weapon=null,deploy=1,track=name,air=thrust>0,travel=null,inspection=0}) {
     const w=WARDENS[name], tall=size*(w.tall||1), light=w.light.map(v=>v*255);
