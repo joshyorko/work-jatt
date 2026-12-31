@@ -109,6 +109,7 @@ node tests/skyport-boost.cjs
 JATT_TEST_CONNECTED=1 node tests/skyport-boost.cjs
 node tests/skyport-playtest.cjs
 JATT_TEST_CONNECTED=1 node tests/skyport-playtest.cjs
+JATT_TEST_CONNECTED=1 JATT_TEST_HELM=1 node tests/skyport-playtest.cjs
 JATT_TEST_CONNECTED=1 JATT_TEST_VOYAGE=1 node tests/skyport-playtest.cjs
 JATT_TEST_CONNECTED=1 JATT_TEST_MISSING=1 node tests/skyport-playtest.cjs
 ```
@@ -118,6 +119,8 @@ disposable loopback fixtures. The connected pass needs a compatible local pack
 and selected Ascent root. `JATT_VULKAN=1` selects Vulkan. `JATT_CAPTURE_DIR`
 must point outside the checkout. Store proof privately. Recheck cleanup.
 `JATT_TEST_VOYAGE` includes the guided dive, cabin, gallery walk and return.
+`JATT_TEST_HELM` checks assisted travel, manual steering and release from
+the Nautilus helm and the Longwing cabin, with no workspace inventory.
 `JATT_TEST_MISSING` interrupts a required player download to check recovery.
 
 ### Connected boost dependency
@@ -141,6 +144,15 @@ pins. Never load an unverified checkout into the scene worker.
 
 ## Decisions and dated evidence
 
+- **2026-12-31 · helm and suit return.** With the connected `d56f80b57bc5`
+  player, a half-second right arrow at the helm turned the view about 39°
+  while the vehicle kept its heading. Thrust release preserved drift. Map
+  seated arrows to turn and lift controls, retain drag for looking around,
+  and show the brake and suit return controls. Cabin movement must not cancel
+  guidance. A private browser run covered boarding a guided Nautilus, walking,
+  sitting, taking over, braking and releasing, plus returning directly from a
+  manually formed Longwing cabin. Check physical controllers and manual helm
+  feel with a pilot before judging usability.
 - **2026-12-31 · boost.** Seed 6327, default tuning, Space for 0.5 s, settle
   for 1 s, then W with either Shift. At 1, 4 and 8 s the standalone light rig
   went from 83 / 85 / 85 to 23 / 220 / 688 m/s. Reference free flight measured

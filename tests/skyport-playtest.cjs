@@ -47,6 +47,40 @@ async function run(connected){
       console.log('Missing player resource: explicit fallback, no actions');return;
     }
     await p.goto(url);await wait(connected?'#flight-world[data-player]':'#armory.flying #flight-world');
+    if(connected&&process.env.JATT_TEST_HELM){
+      const hold=async(k,condition)=>{
+        await p.keyboard.down(k);
+        try{await until(condition);}finally{await p.keyboard.up(k);}
+      };
+      const suit=()=>until(()=>!frameData.inner&&!frameData.walking&&!frameData.requested&&frameData.form===0);
+      await p.setViewportSize({width:864,height:600});
+      await key('2');await wait('#pilot-hint:has-text("lift first")');
+      await click('#map-open');await click('[data-place=sub] button:last-of-type');
+      await wait('#context-use:has-text("Board Nautilus")');await click('#context-use');
+      await until(()=>frameData.inner&&frameData.form>.9);await wait('#return-suit');
+      await click('#context-use');await until(()=>frameData.walking);
+      await hold('s',()=>frameData.eye[2]>.1);
+      await click('#context-use');await until(()=>!frameData.walking&&frameData.next==='Take helm');
+      await hold('ArrowRight',()=>frameData.next==='Guide me'&&frameData.yaw<-.1);
+      assert.ok(await p.evaluate(()=>Math.abs(frameData.pan)<.01));
+      await hold('ArrowDown',()=>frameData.velocity[1]<-5);
+      await hold('x',()=>frameData.speed<.5);await shot('helm');
+      assert.ok(await p.evaluate(()=>{
+        const rect=id=>document.getElementById(id).getBoundingClientRect();
+        return rect('pilot-status').bottom<rect('route-bar').top&&rect('pilot-actions').bottom<rect('pilot-hint').top;
+      }));
+      await click('#return-suit');await until(()=>!frameData.requested&&frameData.form>0);
+      await key('f');await wait('#pilot-hint:has-text("Returning to suit")');await shot('folding');
+      assert.ok(await p.isHidden('#context-use')&&await p.isHidden('#return-suit'));
+      await suit();assert.equal(await p.evaluate(()=>frameData.next),'Guide me');
+      await click('#return-home');await pick('End journey');await until(()=>frameData.trip.phase==='tower');
+      await hold('Space',()=>frameData.pos[1]>122);await key('1');
+      await wait('#context-use:has-text("Board Longwing")');await key('c');
+      await until(()=>frameData.inner&&frameData.form>.9);await key('e');await until(()=>frameData.walking);
+      await key('f');await suit();
+      assert.deepEqual(actions,[]);assert.deepEqual(errors,[]);
+      console.log('Guided Nautilus and manual Longwing: cabin, steering, brake and return to suit passed');return;
+    }
     const epoch=await p.evaluate(()=>visit);
     await key('m');await wait('#play-menu[open]');await shot('menu');await pick('Controls / Settings');await key('b');await pick('Resume');
     await pad(9);await wait('#play-menu[open]');await pad(13);await pad(0);await wait('#directory[open]');

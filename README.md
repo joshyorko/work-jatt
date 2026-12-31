@@ -98,9 +98,18 @@ for this visit, choose **M → Controls / Settings → Engine sound**.
 * **WASD** walks or steers, **Shift** sprints or boosts, **Space** lifts or
   catches a fall, **X** brakes, **N** descends, **V** switches the visor and
   **Q** orbits. Drag or use arrows to aim. **B** toggles armour.
-* In flight, **1** forms Longwing, **2** Nautilus and **3** the standard pod.
-  **F** forms or releases a craft. **C** enters the cabin, **E** stands or
-  sits. Walk back with **S** to the workbench. Stop and press **K**, then
+* Lift off before pressing **1** for Longwing, **2** for Nautilus or **3**
+  for the standard pod. Once the boarding prompt appears, press **C** to
+  board. **C** again switches to the outside view while keeping the vehicle.
+* At the helm, **W/S** thrust forward or reverse, **A/D** or **←/→** turn,
+  and **↑/↓** rise or dive. Drag to look around. Release thrust to coast;
+  hold **X** to brake. Steering takes over a guided trip. Choose **Guide me**
+  to resume it.
+* To switch back to your suit, press **F** once or choose **Return to suit**.
+  Wait for the hull to retract. This works at the helm, while walking
+  in the cabin, or from the outside view. Pressing **F** in the suit can form
+  a craft again.
+* **E** stands or sits. Walk back with **S** to the workbench. Stop and press **K**, then
   **E** to cut and **E** to install the positioning fan. Use **K** at the
   sealed Nautilus helm to deploy it. The fan lasts for the current visit.
 

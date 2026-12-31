@@ -15,6 +15,7 @@ const active=phase=>['station','outbound','inbound'].includes(phase);
 const validRoute=id=>['wing','sub'].includes(id);
 const empty=()=>({phase:'tower'});
 const idle=()=>({pressed:[],held:[]});
+const helmKeys={ArrowLeft:'KeyA',ArrowRight:'KeyD',ArrowUp:'Space',ArrowDown:'KeyN'};
 
 async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   const renderer=new T.WebGLRenderer({canvas:surface,antialias:true});
@@ -102,6 +103,8 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
   function reached(){
     return frame.route?.range<48;
   }
+  const arrived=()=>reached()&&frame.requested&&frame.form>.9;
+  const releasing=()=>!frame.requested&&frame.form>0;
   // Guidance drives the manufacturer's normal controls. Any steering input
   // hands back the helm immediately. Only a confirmed dock moves the pilot.
   function control(input){
@@ -110,12 +113,31 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
       const walking=code=>!['Space','KeyG','KeyR'].includes(code);
       return {...input,held:input.held.filter(walking),pressed:input.pressed.filter(walking),pad:null};
     }
-    if(!active(trip.phase)&&!approach)return input;
-    if(input.held.some(k=>['KeyW','KeyS','KeyA','KeyD','Space','KeyX','KeyN','ControlLeft','ControlRight'].includes(k))||
-       input.pressed.some(k=>['KeyF','KeyG','KeyR','Digit1','Digit2','Digit3'].includes(k))){
+    if(frame.shop.open)return input;
+    if(frame.mode==='foot'&&input.pressed.some(k=>k==='Digit1'||k==='Digit2'))say('Hold Space to lift first, then press 1 for Longwing or 2 for Nautilus');
+    // F toggles formation in the provider. A second tap while folding must
+    // not rebuild the very hull the pilot just dismissed.
+    if(input.pressed.includes('KeyF')){
+      input.pressed=input.pressed.filter((k,i,keys)=>k!=='KeyF'||(!releasing()&&i===keys.indexOf(k)));
+    }
+    // Inside, native aim pans the head. Keep drag for looking around, and
+    // route seated arrow input through the same controls as WASD and lift.
+    if(frame.inner&&!frame.walking){
+      // A quick steering tap can start and finish between rendered frames.
+      const taps=input.pressed.filter(k=>helmKeys[k]||['KeyA','KeyD','KeyW','KeyS','KeyN'].includes(k));
+      input.held=[...new Set([...input.held,...taps].map(k=>helmKeys[k]||k))];
+    }
+    if(!guide)return input;
+    const {pad:controller,held,pressed}=input;
+    const steering=held.some(k=>['KeyW','KeyS','KeyA','KeyD','Space','KeyX','KeyN','ControlLeft','ControlRight'].includes(k))||
+      controller?.axes.slice(0,2).some(v=>Math.abs(v)>.13)||[1,6,7].some(i=>controller?.buttons[i]?.value>.13);
+    const aiming=!frame.inner&&(input.dx||input.dy||held.some(k=>k.startsWith('Arrow'))||controller?.axes.slice(2,4).some(v=>Math.abs(v)>.13));
+    const change=pressed.some(k=>['KeyF','KeyG','KeyR','Digit1','Digit2','Digit3'].includes(k))||
+      [3,13,14,15].some(i=>controller?.buttons[i]?.pressed);
+    if(change||!frame.walking&&(steering||aiming)){
       guide=false;if(approach){approach=null;player.route(null);}
     }
-    if(!guide||frame.walking||frame.shop.open)return input;
+    if(!guide||frame.walking)return input;
     const {route,phase}=trip,[,y,z]=frame.pos,sub=route==='sub',out=phase==='outbound';
     const press=k=>input.pressed.push(k),hold=(...keys)=>input.held.push(...keys);
     if(approach){
@@ -151,7 +173,7 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     if(id!=='next'||!active(trip.phase))return;
     if(trip.phase==='station'){
       if(trip.direct)home();else await travel(trip.route,'inbound');
-    }else if(reached()&&frame.form>.9){
+    }else if(arrived()){
       if(trip.phase==='inbound')home();else await dock(trip.route);
     }else guide=!guide;
   }
@@ -188,19 +210,29 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
         next=trip.direct?'Return to Tower':`Reboard ${vehicle}`;
         hint='WASD · Walk to either gallery   /   Drag or arrows · Look around';
       }else{
-        const arrived=reached()&&frame.form>.9;
         routeLabel=vehicle+' · '+(trip.phase==='inbound'?'Returning':sub?'Dive to 84 m':'Climb to orbit')+` · ${Math.round(frame.route?.range||0)} m`;
-        next=arrived?trip.phase==='inbound'?'Land at Tower':'Dock':guide?'Take helm':'Guide me';
-        hint=!frame.requested&&!guide?`Press ${sub?'2':'1'} to form ${vehicle} or choose Guide me`:frame.form<.9?'Forming '+vehicle+' · C to board when ready':inner?(walking?'E · Sit   /   K · Workbench at the counter':'E · Walk cabin   /   C · Outside'):'C · Enter cabin   /   Space · Climb   /   N · Dive   /   Shift · Boost';
-        if(arrived)hint='Approach complete · Dock to continue on foot';
+        if(arrived())next=trip.phase==='inbound'?'Land at Tower':'Dock';
+        else if(!walking&&!releasing())next=guide?'Take helm':'Guide me';
+        if(!frame.requested&&!guide)hint=`Press ${sub?'2':'1'} to form ${vehicle} or choose Guide me`;
       }
     }
-    if(inner&&!walking&&frame.form>.9){context='seat';prompt='E · Walk cabin';}
-    if(!inner&&frame.form>.238){context='hull';prompt='C · Board '+(frame.hydro>.5?'Nautilus':'Longwing');}
-    if(frame.counter&&!shop.fit){context='counter';prompt='K · Workbench';}
-    if(shop.fit&&inner&&!walking&&frame.hydro>.95){context='counter';prompt='K · Deploy fan';}
+    const canRelease=frame.requested&&!shop.open&&frame.choice!=='pod'&&!frame.pod;
+    if(releasing()){
+      hint=`Returning to suit · ${Math.round((1-frame.form)*100)}%`;
+    }else if(canRelease){
+      const vehicle=hull(frame.hydro>.5?'sub':'wing');
+      if(frame.form<=.9)hint=`Forming ${vehicle} · ${Math.round(frame.form*100)}%`;
+      else if(walking)hint='WASD · Walk   /   Drag · Look   /   K · Workbench at counter';
+      else if(inner)hint='W/S · Thrust   /   A/D · Turn   /   ↑↓ · Rise or dive   /   X · Brake   /   C · Outside';
+      else hint='W/S · Thrust   /   A/D · Turn   /   Space · Rise   /   N · Dive   /   X · Brake';
+      if(arrived())hint=trip.phase==='inbound'?'Approach complete · Land at Tower':'Approach complete · Dock to continue on foot';
+      if(inner&&frame.form>.9){context='seat';prompt=walking?'E · Sit at helm':'E · Walk cabin';}
+      if(!inner&&frame.form>.238){context='hull';prompt='C · Board '+vehicle;}
+      if(frame.counter&&!shop.fit){context='counter';prompt='K · Workbench';}
+      if(shop.fit&&inner&&!walking&&frame.hydro>.95){context='counter';prompt='K · Deploy fan';}
+    }
     if(shop.open){context='tool';prompt=shop.fit?'Fan fitted':shop.blade===1?'E · Fit fan':shop.printing?'E · Reverse':'E · Cut';hint='Workbench · Escape to close';}
-    return {context,prompt,boosting,hint:notice&&frame.clock<until?notice:hint,routeLabel,next,cancel:active(trip.phase)&&!trip.direct};
+    return {context,prompt,boosting,canRelease,hint:notice&&frame.clock<until?notice:hint,routeLabel,next,cancel:active(trip.phase)&&!trip.direct};
   }
   async function draw(dt,input,width,height){
     const scale=Math.min(1,1728/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
@@ -208,6 +240,9 @@ async function launch({surface,profiles,loadout,seed,tower:version,trip:saved}){
     const level=tower?.update(world,camera,frame,dt,down);
     if(riding)map.ride(level);
     frame=player.step(dt,control(input));
+    const missing=frame.events.find(e=>e.type==='missing')?.value;
+    if(validRoute(missing))say(`Fit ${hull(missing)} in Infinity → Configure gear`);
+    else if(frame.events.some(e=>e.type==='form'||e.type==='open'))notice='';
     const interact=frame.events.find(e=>e.type==='interact')?.value;
     if(riding&&Math.abs(frame.pos[1]-1.015-(down?1.6:106))<.0001){
       riding=false;map.ride(null);

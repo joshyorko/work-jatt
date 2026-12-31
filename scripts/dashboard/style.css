@@ -304,15 +304,15 @@ html:has(#armory.flying[open]){overflow:hidden}
 #armory.native>:not(#shared-flight){display:none!important}
 #shared-flight{position:absolute;inset:0;color:#f1fafc;font:600 14px/1.45 system-ui;touch-action:none}
 #shared-flight #flight-world{pointer-events:auto;touch-action:none;outline:none;cursor:crosshair}
-#shared-flight :is(nav,#pilot-status,#pilot-hint,#context-use,#route-bar,#pilot-panels,#pilot-touch){position:absolute}
+#shared-flight :is(nav,#pilot-status,#pilot-hint,#pilot-actions,#route-bar,#pilot-panels,#pilot-touch){position:absolute}
 #shared-flight nav{display:flex;gap:5px;right:16px;top:16px;justify-content:center;flex-wrap:wrap}
 #shared-flight button,#pilot-status,#pilot-hint,#route-bar,#walk-stick{border:1px solid #86c4d555;border-radius:9px;box-shadow:0 4px 16px #06142733;background:#09172ad9;backdrop-filter:blur(10px);color:#f2fcff;font:600 13px/1.5 system-ui;padding:9px 13px}
 #shared-flight button{min-height:40px;touch-action:none}
 #shared-flight button:enabled:hover,#shared-flight button[aria-pressed=true],#shared-flight #context-use{background:#175456;border-color:#93e4d4;color:#befff2}
 #pilot-status{top:16px;left:16px;font-variant-numeric:tabular-nums;pointer-events:none}
 @media(min-width:801px) and (max-width:1000px){#pilot-status{top:66px;font-size:11px;padding:5px}#shared-flight #route-bar{top:107px}}
-#pilot-hint,#context-use,#route-bar{bottom:25px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94%}
-#context-use{bottom:90px}
+#pilot-hint,#pilot-actions,#route-bar{bottom:25px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94%}
+#pilot-actions{bottom:90px;display:flex;gap:6px;justify-content:center}
 #west-layout-native{position:absolute;top:25%;left:16px}
 #route-bar{bottom:auto;top:70px;padding:5px 8px 5px 14px}
 #route-bar button{margin-left:6px}
@@ -327,13 +327,17 @@ html:has(#armory.flying[open]){overflow:hidden}
   #shared-flight nav{top:6px;left:5px;right:5px;gap:3px}
   #shared-flight button{font-size:12px;padding:6px 8px}
   #pilot-status{top:94px;left:8px;font-size:11px;padding:5px 8px}
-  #route-bar{top:135px;font-size:11px}
+  #shared-flight #route-bar{top:135px;font-size:11px}
   #pilot-touch{display:flex;bottom:16px;left:3%;width:94%;justify-content:space-between;align-items:center;pointer-events:none}
   #pilot-touch>*{pointer-events:auto;touch-action:none}
   #pilot-touch div+div{display:grid;grid-template-columns:1fr 1fr;gap:3px}
   #walk-stick{width:112px;height:112px;display:grid;place-items:center;border-radius:50%;background:#0a243b91;border:2px solid #b9eaf28c}
   #pilot-hint{bottom:160px;font-size:11px;pointer-events:none;padding:5px}
-  #context-use{bottom:204px}
+  #pilot-actions{bottom:212px}
+}
+@media(pointer:coarse) and (min-width:660px),(min-width:660px) and (max-width:800px){
+  #pilot-actions{bottom:82px}
+  #pilot-hint{bottom:16px;max-width:calc(94% - 320px)}
 }
 #armory.flying #turntable{cursor:crosshair;outline:none}
 #flight-pane{position:absolute;inset:0;pointer-events:none;color:#fff;background:linear-gradient(#06101c62,transparent 15%,transparent 68%,#050d1c8c);font:500 13px system-ui}

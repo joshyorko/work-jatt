@@ -9,7 +9,8 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     <nav><button id="menu-open">Menu · M</button><button id="map-open">Destinations</button><button id="return-home">Tower</button>
       <button id="radio-open">Radio · T</button><button id="show-keys">Controls</button><button id="machines-open">Machines</button></nav>
     <div id="pilot-status"></div><div id="route-bar"><span></span><button hidden></button><button hidden>Cancel trip</button></div>
-    <button id="context-use" hidden></button><button id="west-layout-native" hidden></button><div id="pilot-hint" role="status">Opening Ascent…</div>
+    <div id="pilot-actions"><button id="context-use" hidden></button><button id="return-suit" hidden>F · Return to suit</button></div>
+    <button id="west-layout-native" hidden></button><div id="pilot-hint" role="status">Opening Ascent…</div>
     <div id="pilot-panels" hidden></div><div id="pilot-touch"><div id="walk-stick">Move</div><div>
       <button data-hold="ShiftLeft">Boost</button><button data-hold="Space">Lift</button><button data-hold="KeyN">Dive</button>
       <button data-hold="KeyX">Brake</button><button data-hold="KeyE">E</button><button data-hold="KeyC">Cabin</button>
@@ -139,7 +140,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   }
   function controls(){
     section('keys','Ascent controls');
-    for(const line of ['WASD · Walk, fly and bank   /   Shift · Sprint or boost','Space · Lift or catch   /   N or Ctrl · Descend   /   X · Brake','Drag or arrows · Aim   /   Q · Orbit   /   Z · Precision','E · Interact or stand in cabin   /   B · Suit   /   V · Visor','1 · Longwing   /   2 · Nautilus   /   3 · Pod   /   F · Form or release','C · Cabin   /   K · Workbench   /   G · Cut thrust   /   J · Reserve','M · Menu   /   T · Radio   /   R · Reset'])panel.append(node('p',line));
+    for(const line of ['WASD · Walk, fly and bank   /   Shift · Sprint or boost','Space · Lift or catch   /   N or Ctrl · Descend   /   X · Brake','Drag or arrows · Aim   /   Q · Orbit   /   Z · Precision','E · Interact or stand in cabin   /   B · Suit   /   V · Visor','In flight: 1 · Longwing   /   2 · Nautilus   /   3 · Pod','C · Board or view outside   /   F · Form or return to suit','At helm: W/S · Thrust   /   A/D · Turn   /   ↑↓ · Rise or dive   /   Drag · Look','K · Workbench   /   G · Cut thrust   /   J · Reserve','M · Menu   /   T · Radio   /   R · Reset'])panel.append(node('p',line));
     button('Debug · F5',()=>{closeMenu();tools.debug.open(controls);});
     button('Visit Infinity',()=>confirmLeave(()=>place('infinity','visit')));
     button('Training course · Skyport controls',()=>{dispose();release();document.getElementById('fly-route').click();});
@@ -148,6 +149,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
   $('#return-home').onclick=home;$('#show-keys').onclick=controls;$('#radio-open').onclick=()=>radio();
   $('#west-layout-native').onclick=()=>{send({command:'layout'});canvas.focus();};
   go.onclick=()=>{send({command:'next'});canvas.focus();};cancel.onclick=home;
+  $('#return-suit').onclick=()=>{if(latest?.canRelease)tap('KeyF');canvas.focus();};
   use.onclick=()=>{
     if(latest?.context==='workspace')inspect();
     else if(latest?.context==='west')send({command:'west'});
@@ -217,6 +219,7 @@ function launchPlayer({dialog,bay,armors,roster,release}){
     text(hint,error||data.hint);text(route.firstElementChild,data.routeLabel||'');
     go.hidden=!data.next;text(go,data.next||'');cancel.hidden=!data.cancel;route.hidden=!data.next&&!data.cancel&&!data.routeLabel;
     use.hidden=!context;text(use,data.prompt||'E · Interact');
+    $('#return-suit').hidden=!data.canRelease;
     if(data.interact==='rack'&&!menu)armory();
     if((data.interact==='fabricator'||data.interact?.startsWith('display_'))&&!menu)fabricator();
     if(['console','bay_post'].includes(data.interact)&&!menu)openMap();
