@@ -166,7 +166,7 @@ dialog::backdrop{background:#070716cc;backdrop-filter:blur(5px)}
 button[aria-busy=true]::before,.task button:disabled::before{content:"";position:absolute;inset:0;z-index:-1;width:50%;background:linear-gradient(100deg,transparent,#ffffff35,transparent);animation:sweep 1.55s linear infinite}
 button:disabled,#destroy:disabled{opacity:.6;cursor:wait}
 .notice{color:#ffd89c;font-size:14px}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;transform:none!important}fieldset label:not(:has(:checked)):after{visibility:hidden}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}button,a,a:after,.primary:after{transform:none!important}}
 
 #sun-secret{border-radius:50%}
 #armory{width:min(1100px,95vw);height:min(780px,90dvh);max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid #415265;border-radius:12px;background:radial-gradient(ellipse at 58% 44%,#263d52,#101b28 45%,#070d16 82%);box-shadow:0 22px 110px #000b}
@@ -253,11 +253,36 @@ button:disabled,#destroy:disabled{opacity:.6;cursor:wait}
 #flight-mode:hover{background:#184264}
 html:has(#armory.flying[open]){overflow:hidden}
 #armory.flying{width:100vw;height:100dvh;margin:0;border:0;border-radius:0;background:#101827;isolation:isolate;user-select:none}
+#armory.flying::backdrop{backdrop-filter:none;background:#101827}
 #armory.flying :is(.armor-nav,.armor-info,#loadout,#spar,#armor-hint){display:none}
 #flight-world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #armory.flying #turntable{cursor:crosshair;outline:none}
 #flight-pane{position:absolute;inset:0;pointer-events:none;color:#fff;background:linear-gradient(#06101c62,transparent 15%,transparent 68%,#050d1c8c);font:500 13px system-ui}
 #flight-pane button,#flight-help,#stick{pointer-events:auto}
+#fleet .row h2{margin-right:auto}
+#destinations,#observation,#directory button,#bay-tools button{border:1px solid #52637d;border-radius:6px;background:#19263a;color:#d4f7ff;font:600 13px system-ui;padding:9px 12px;min-height:40px}
+#destinations:hover,#observation:hover,#directory button:enabled:hover,#bay-tools button:hover{background:#29506b}
+#observation,#bay-tools #bay-interact{color:#9affea;background:#123e41;border-color:#498987}
+#directory{width:min(480px,94vw);max-width:none;max-height:90dvh;border-radius:14px;border-color:#3d5573;background:linear-gradient(145deg,#162638,#111320 60%);box-shadow:0 20px 75px #030712ab}
+#directory .row{justify-content:space-between}
+#directory .eyebrow{color:#85f8e2}
+#directory h2{font-size:24px;margin:10px 0 16px}
+#directory p:not(:empty){margin:12px 0}
+#directory small{display:block}
+#directory button:disabled{opacity:.55}
+#directory .actions{margin:14px 0}
+#directory .actions a{font-size:14px;white-space:nowrap}
+#bay-back{margin-top:14px}
+.destination,#bay-map:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #35445d;padding:13px 0}
+.destination div{flex:1 1 135px;overflow-wrap:anywhere}
+.destination small{margin-top:3px}
+#bay-map:not([hidden]){margin-top:16px;padding-bottom:0}
+#bay-map input{padding:8px;width:119px;border:1px solid #405373;border-radius:5px;background:#0d1725;color:white;margin-left:4px}
+#bay-tools:not([hidden]){position:absolute;left:50%;top:68px;transform:translateX(-50%);display:flex;justify-content:center;gap:6px;width:max-content;max-width:96vw}
+#bay-tools button{background:#09192fe8;box-shadow:0 3px 9px #10254333}
+@media(max-width:720px),(pointer:coarse){#bay-tools:not([hidden]){top:110px}#bay-tools button{padding:6px 9px;font-size:12px}}
+@media(max-width:375px){#directory .actions a{flex-basis:100%}}
+@media(max-height:500px){#bay-tools:not([hidden]){top:62px;left:10px;transform:none;flex-direction:column;max-width:28vw}}
 #armory.flying #flight-mode,#armory.flying #armor-close,.flight-tools{position:absolute;top:max(20px,env(safe-area-inset-top));z-index:1}
 #armory.flying #flight-mode{left:22px}
 #armory.flying #armor-close{right:22px}
@@ -300,7 +325,7 @@ html:has(#armory.flying[open]){overflow:hidden}
   #armory.flying #flight-mode{left:12px}
   #armory.flying #armor-close{right:12px}
   .flight-tools{top:66px;gap:4px}
-  .flight-tools button{padding:8px 11px;font-size:12px}
+  .flight-tools button{padding:8px clamp(5px,calc(8vw - 20px),11px);font-size:12px}
   #flight-help,#gate-score{top:108px}
 }
 @media(max-height:570px) and (pointer:coarse){

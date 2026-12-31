@@ -114,6 +114,11 @@ def provider(context):
     return Cluster(settings["KUBECONFIG"]["value"], settings["HARVESTER_CONTEXT"]["value"])
 
 
+def workspace_identity(profile, record):
+    value = json.dumps([profile, record["identity"]], sort_keys=True).encode()
+    return hashlib.sha256(value).hexdigest()
+
+
 def check_request(data):
     if not isinstance(data, dict):
         return False
@@ -135,6 +140,11 @@ def check_request(data):
     name = data.get("id")
     if not isinstance(name, str) or not ID.fullmatch(name):
         return False
+    if action in ("webtop", "open-ide") and "identity" in data:
+        data = data.copy()
+        identity = data.pop("identity")
+        if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity):
+            return False
     if action == "open-ide":
         return set(data) == {"action", "profile", "id", "ide"}
     if action == "delete":
@@ -178,6 +188,7 @@ class Dashboard:
         self.job = None
         self.inventory = {"images": {}, "machines": [], "loading": True}
         self.tunnels = {}
+        self.identities = {}
         self.connect_lock = threading.Lock()
         self.sessions = {}
         self.tasks = {}
@@ -212,10 +223,19 @@ class Dashboard:
                         state = vm["status"]["printableStatus"]
                     except (KeyError, OSError, ValueError, subprocess.SubprocessError):
                         state = "Unknown"
-                    machines.append({"profile": profile, "id": name, "state": state,
+                    key = (profile, name)
+                    identity = workspace_identity(profile, record)
+                    if self.identities.get(key, identity) != identity:
+                        with self.lock:
+                            if any(t["busy"] for t in self.tasks.get(key, {}).values()):
+                                continue
+                            self.tasks.pop(key, None)
+                        for service in ("webtop", "t3"):
+                            self.disconnect((*key, service))
+                    self.identities[key] = identity
+                    machines.append({"profile": profile, "id": name, "identity": identity, "state": state,
                                      "runtime": record.get("runtime", "docker")})
                     if state == "Running" and not (self.job and self.job["busy"]):
-                        key = (profile, name)
                         if not all(self.local_port(key, service) for service in ("t3", "webtop")):
                             self.restore(key, context)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
@@ -270,9 +290,11 @@ class Dashboard:
                 if not set(data["targets"]) <= available:
                     return 409
             key = (data.get("profile"), data.get("id"))
-            if action == "open-ide" and not any((m["profile"], m["id"]) == key and m["state"] == "Running"
-                                                 for m in self.inventory["machines"]):
-                return 409
+            if action in ("open-ide", "webtop"):
+                if key[0] in self.inventory.get("errors", []) or not any(
+                        (m["profile"], m["id"]) == key and m["state"] == "Running"
+                        and m.get("identity") == data.get("identity") for m in self.inventory["machines"]):
+                    return 409
             task = action in TASKS
             if self.job and self.job["busy"] and (not task or self.job["action"] != "webtop"):
                 return 409
@@ -287,6 +309,8 @@ class Dashboard:
             if not task:
                 self.job = {"busy": True, "message": "Starting…", "start": time.time(),
                             "profile": data.get("profile"), "action": action}
+                if action in ("open-ide", "webtop"):
+                    self.job.update(workspace=key[1], identity=data.get("identity"))
                 if action == "build":
                     self.job["targets"] = [t for t in RECIPES if t in data["targets"]]
                 if action == "launch":
@@ -387,12 +411,12 @@ class Dashboard:
             ide = data["ide"]
             self.progress(f"{name} · Opening {IDES[ide]}")
             with launch["operation"](profile):
-                launch["verified"](profile, name, launch["workspaces"](context))
+                self.verify_target(data, context)
                 output([*workspace_ssh(context, name), "--command", "true"])
                 self.monitor(context, ["workspace", "up", name, "--ide", ide, "--ide-launch", "auto",
                                        "--log-level", "info", "--log-format", "text"], name)
             return f"Requested {IDES[ide]} for {name}."
-        record = launch["verified"](profile, name, launch["workspaces"](context))
+        record = self.verify_target(data, context)
         if action == "environment":
             report = environment(context, name)
             total = len(report["present"]) + len(report["missing"])
@@ -458,6 +482,31 @@ class Dashboard:
             self.sessions[key] = [p for p in self.sessions.get(key, []) if p.poll() is None] + [proc]
             threading.Thread(target=proc.communicate, daemon=True).start()
         return name
+
+    def verify_target(self, data, context):
+        profile = data["profile"]
+        record = launch["verified"](profile, data["id"], launch["workspaces"](context))
+        if "identity" in data and workspace_identity(profile, record) != data["identity"]:
+            raise ValueError("Workspace replaced")
+        return record
+
+    def ready_port(self, identity, service, port):
+        with self.lock:
+            machine = next((m for m in self.inventory["machines"] if m.get("identity") == identity), None)
+            if not machine or machine["state"] != "Running" or machine["profile"] in self.inventory.get("errors", []):
+                return False
+            key = (machine["profile"], machine["id"])
+            if self.local_port(key, service) != port:
+                return False
+        try:
+            self.verify_target(machine, PROFILES[key[0]][0])
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            return False
+        if not listening(port, service):
+            return False
+        with self.lock:
+            return (machine in self.inventory["machines"] and key[0] not in self.inventory.get("errors", [])
+                    and self.local_port(key, service) == port)
 
     def disconnect(self, key):
         with self.lock:
@@ -626,6 +675,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps(self.server.app.snapshot()).encode())
         if self.path == "/health":
             return self.reply(200, b'{"app":"jatt-v1"}')
+        service = re.fullmatch(r"/connect/([0-9a-f]{64})/(t3|webtop)/(\d{1,5})", self.path)
+        if service:
+            if self.headers.get("Sec-Fetch-Site") != "same-origin" or self.headers.get("Sec-Fetch-User") != "?1":
+                return self.reply(403)
+            identity, kind, port = service.groups()
+            if not self.server.app.ready_port(identity, kind, int(port)):
+                return self.reply(409, b"Connection changed. Return to JATT and retry.", "text/plain")
+            self.send_response(303)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Location", f"http://{HOST}:{int(port)}/")
+            self.end_headers()
+            return
         if self.path in ASCENT_FILES:
             if self.headers.get("Sec-Fetch-Site") != "same-origin":
                 return self.reply(403)
@@ -651,6 +713,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/hardware.js": ("hardware.js", "text/javascript"),
                   "/flight.js": ("flight.js", "text/javascript"),
                   "/scene.js": ("scene.js", "text/javascript"),
+                  "/destinations.js": ("destinations.js", "text/javascript"),
                   "/app.js": ("app.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
         if self.path not in assets:
             return self.reply(404)

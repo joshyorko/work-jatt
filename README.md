@@ -30,6 +30,38 @@ once to pick up automatic refresh.
 
 ### Yorko Tower
 
+Choose **Destinations** next to **Machines** to inspect a workspace without
+flying. Check the profile and workspace ID before opening a tool. **Open T3**
+and **Open Webtop** open connected services in a new tab. If the desktop is
+disconnected, choose **Connect Webtop**, then **Open Webtop** when ready.
+To start a disconnected T3 service, use the machine card. The editor picker
+shares the current profile's IDE setting with the dashboard.
+
+With local 3D available, choose **Observation deck**. Walk with WASD or the
+touch stick. The console is ahead on the right. Walk in through the open side
+and choose **Use console**. Back out the same way. You can also open
+**Destinations** anywhere in free flight.
+
+* Choose **Fly to** for a guided trip from the Tower. Steer or brake to take
+  over. Choose **Visit** to go directly to the roof and inspect the workspace.
+* On a roof, choose **Inspect**. **F** uses the nearby console, inspects a
+  destination or opens the list. A shared roof lists its workspaces by ID.
+  Landing never opens a tool. **Escape** closes inspection first.
+* **Tower** or **Home** returns to the launch pad. **Close** returns to JATT.
+  Reopening the deck in this tab restores the suit, camera and last valid
+  landing for the profile. A missing destination resets the trip.
+
+Roof labels report the VM, connection or task state. A failed task can need
+attention while its VM is running. Agent activity stays unknown. A service
+connection cannot establish what an agent is doing.
+
+In the dashboard's **Destinations** list, enter a map seed and choose **Apply**
+to replay a skyline. **Regenerate** picks a new seed. **Default** restores
+6327. Each profile remembers its map and roof assignments in this browser.
+Changing the seed resets your return position. The Tower, landmark roofs,
+bridges and course stay in place. New arrivals share the least occupied roof.
+See the [trip checks and limitations](docs/yorko-bay.md).
+
 Click the tower ring for a flyout. Tap a running machine's suit to see
 its move, then tap again during the move to open that suit in the armory.
 The sun or moon opens the armory with Mark 85, even with no machines running.

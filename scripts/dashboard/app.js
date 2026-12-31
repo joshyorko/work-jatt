@@ -1,6 +1,6 @@
 "use strict";
 const el = id => document.getElementById(id);
-let state, pending = false, reconnecting = false, selected, signature = "", started;
+let state, pending = false, reconnecting = false, selected, signature = "", started, bay;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 function duration(start, end = Date.now()/1000) {
   const seconds = Math.max(0, Math.floor(end - start));
@@ -29,8 +29,14 @@ function syncIDE(profile) {
     if (select.value !== choice) select.value = choice;
   }
 }
-function machineCard(machine, busy) {
-  const {id, profile, runtime, port} = machine;
+function current(machine) {
+  const profile=el("launch").elements.profile.value;
+  if(reconnecting || state.loading || state.errors?.includes(profile) || profile!==machine.profile)return;
+  return state.machines.find(m=>m.profile===profile && m.id===machine.id && m.identity===machine.identity &&
+    m.identity && m.state==="Running");
+}
+function machineCard(machine, busy, inspecting=false) {
+  const {id, profile, runtime, port, identity} = machine;
   const card = node("div", "", "machine");
   const row = node("div", "", "row");
   row.append(node("strong", id), node("small", machine.state, machine.state === "Running" ? "ready" : ""));
@@ -41,18 +47,27 @@ function machineCard(machine, busy) {
     b.onclick = click;
     buttons.append(b);
   }
-  function serviceLink(label, localPort) {
+  function serviceLink(label, field) {
+    const localPort=machine[field];
     const link = node("a", label);
-    link.href = "http://127.0.0.1:" + localPort + "/";
+    const service=field==="port"?"webtop":"t3";
+    link.href = `/connect/${identity}/${service}/${localPort}`;
+    link.onclick = event=>{
+      if(!link.isConnected || current(machine)?.[field]!==localPort)event.preventDefault();
+    };
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     buttons.append(link);
   }
-  if (port) serviceLink("Open Webtop", port);
-  else button("Open Webtop", () => send({action:"webtop", profile, id}));
+  const running=machine.state==="Running" && current(machine);
+  if (running && port) serviceLink("Open Webtop", "port");
+  else if(running) button(inspecting?"Connect Webtop":"Open Webtop", () => {
+    const live=current(machine);
+    if(card.isConnected && live && !live.port)send({action:"webtop", profile, id, identity}, inspecting);
+  });
   const tasks = node("div", "", "tasks");
   const taskBusy = Object.values(machine.tasks || {}).some(t => t.busy);
-  if (machine.state === "Running") {
+  if (running) {
     const line = node("div", "", "task");
     const label = node("label", "IDE", "editor-picker");
     const picker = el("ide").cloneNode(true);
@@ -64,7 +79,11 @@ function machineCard(machine, busy) {
     const open = node("button", "Open");
     open.setAttribute("aria-label", "Open selected IDE for " + id);
     open.disabled = busy || taskBusy;
-    open.onclick = () => send({action:"open-ide", profile, id, ide:picker.value});
+    open.onclick = () => {
+      const live=current(machine);
+      if(card.isConnected && live && !Object.values(live.tasks || {}).some(t=>t.busy))
+        send({action:"open-ide", profile, id, identity, ide:picker.value}, inspecting);
+    };
     line.append(label, open);
     tasks.append(line);
   }
@@ -91,8 +110,14 @@ function machineCard(machine, busy) {
     line.append(report);
     tasks.append(line);
   }
+  if (running && machine.t3) serviceLink("Open T3", "t3");
+  card.append(row, node("small", (profile === "work" ? "Work" : "Personal") +
+    (runtime === "docker" ? " · Ubuntu · Docker" : " · Rocky 10.2 · Podman")), buttons, tasks);
+  if(inspecting){
+    if(!running?.t3)tasks.append(node("small","T3 disconnected"));
+    return card;
+  }
   if (machine.t3) {
-    serviceLink("Open T3", machine.t3);
     button(pairingId===id ? "Creating token…" : "Create pairing token", () => send({action:"pair", profile, id}));
     if (pairingError?.id===id) {
       const report=node("span",pairingError.message,"error");
@@ -111,8 +136,6 @@ function machineCard(machine, busy) {
     el("typed").focus();
   }, "danger");
   if (taskBusy) buttons.lastChild.disabled = true;
-  card.append(row, node("small", (profile === "work" ? "Work" : "Personal") +
-    (runtime === "docker" ? " · Ubuntu · Docker" : " · Rocky 10.2 · Podman")), buttons, tasks);
   return card;
 }
 function selectedBuilds() {
@@ -187,6 +210,8 @@ function draw() {
     errors?.length ? "Check " + errors.join(", ") : "● Connected";
   el("live").classList.toggle("offline", reconnecting || !!errors?.length);
   syncIDE(profile);
+  bay??=workspaceDirectory();
+  bay.update(profile,machines,job,busy,reconnecting || loading || errors?.includes(profile));
   el("go").disabled = pending;
   el("build").classList.add("primary");
   const building = job?.action === "build" && job.busy;
@@ -209,7 +234,7 @@ function draw() {
     el(id).setAttribute("aria-busy", String(!!job?.busy && job.action === kind));
   }
   const launching = job?.busy && job.action === "launch" && job.workspace;
-  const next = JSON.stringify([profile, machines, busy, loading, launching, errors]);
+  const next = JSON.stringify([profile, machines, busy, loading, launching, errors, reconnecting]);
   if (next !== signature) {
     signature = next;
     el("machines").replaceChildren(...machines.map(m => machineCard(m, busy)));
@@ -227,6 +252,7 @@ function draw() {
     const request = openAfter;
     openAfter = null;
     if (job?.action === request.action && profile === request.profile &&
+        (!request.id || (job.workspace===request.id && job.identity===request.identity && current(request)?.port===job.port)) &&
         !job.error && Number.isInteger(job.port) && job.port > 0 && job.port < 65536) {
       location.assign("http://127.0.0.1:" + job.port + "/");
     }
@@ -234,28 +260,28 @@ function draw() {
 }
 function disconnected() {
   reconnecting = true;
+  if(state)return draw();
   el("live").textContent = "Reconnecting…";
   el("live").classList.add("offline");
   el("go").disabled = el("build").disabled = true;
-  if (state?.sky?.account) {
-    const profile = el("launch").elements.profile.value;
-    sky(state.sky, state.machines.filter(m => m.profile === profile), null);
-  }
 }
 async function refresh() {
   try {
     const res = await fetch("/status", {cache:"no-store"});
     if (!res.ok) throw Error();
-    state = await res.json();
+    const next=await res.json();
+    if(next.instance!==state.instance)return location.reload();
+    if(next.revision<state.revision)return draw();
+    state = next;
     reconnecting = false;
     draw();
   } catch {
     disconnected();
   }
 }
-async function send(data) {
+async function send(data, inspecting=false) {
   if (pending || !state) return;
-  const feedback = el(data.action === "build" ? "build-note" : "hint");
+  const feedback = el(inspecting ? "bay-feedback" : data.action === "build" ? "build-note" : "hint");
   function explain(text) {
     feedback.textContent = text;
     feedback.classList.add("notice");
@@ -276,7 +302,7 @@ async function send(data) {
       return explain("That VM image isn’t ready. Select it above and click Prebuild.");
     }
   }
-  const open = data.action === "webtop" || data.webtop;
+  const open = !inspecting && (data.action === "webtop" || data.webtop);
   const previous = state.job?.start;
   if (data.action==="pair") {
     pairingId=data.id;
@@ -293,7 +319,7 @@ async function send(data) {
       return;
     }
     if (!res.ok) throw Error();
-    if (open) openAfter = {previous, profile:data.profile, action:data.action};
+    if (open) openAfter = {previous, profile:data.profile, action:data.action, id:data.id, identity:data.identity};
     if (data.action === "pair") {
       el("pair-token").value = (await res.json()).token;
       el("pair-token").type = "password";
@@ -314,15 +340,18 @@ for (const field of ["profile", "runtime"]) {
   const choice = sessionStorage.getItem(field);
   if (choice) el("launch").elements[field].value = choice;
 }
-document.querySelector("main").onchange = event => {
-  if (event.target.name === "profile" && el("confirm").open) el("confirm").close();
+document.querySelector("main").onchange = el("directory").onchange = event => {
+  if (event.target.name === "profile") {
+    if(el("confirm").open)el("confirm").close();
+    openAfter=null;
+  }
   if (event.target.matches(".editor-picker select")) {
     sessionStorage.setItem("jatt.ide." + el("launch").elements.profile.value, event.target.value);
   }
   for (const field of ["profile", "runtime"]) sessionStorage.setItem(field, el("launch").elements[field].value);
   draw();
 };
-const updateSky = landscape(document.querySelector(".landscape"));
+const updateSky = landscape(document.querySelector(".landscape"),()=>bay);
 function prefsKey() { return "jatt.display." + state.sky.account; }
 function sky(info, machines, job) {
   const prefs = JSON.parse(localStorage.getItem(prefsKey()) || "{}");
@@ -379,12 +408,14 @@ el("delete").onsubmit = e => {
 const stream = new EventSource("/events");
 let instance;
 stream.onmessage = event => {
-  state = JSON.parse(event.data);
-  if (instance && state.instance !== instance) {
+  const next = JSON.parse(event.data);
+  if (instance && next.instance !== instance) {
     stream.close();
     location.reload();
     return;
   }
+  if(next.revision<state?.revision)return;
+  state=next;
   instance = state.instance;
   reconnecting = false;
   draw();

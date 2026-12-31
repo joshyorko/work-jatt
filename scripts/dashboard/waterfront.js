@@ -272,13 +272,23 @@ function architecture(city,world,uniforms) {
         }
         if(style>.63)glow(x,top-.53,z,w+.66,.29,d+.66);
       }
-      if(top>100&&style>.45)glow(x+w*.46,top+.33,z+d*.44,.55,.72,.55,0xff4034);
-      if(h<67 && style<.51 && w<43){
+      const pad=world.pads.some(p=>p.x===x && p.z===z && p.y===top);
+      if(!pad && top>100&&style>.45)glow(x+w*.46,top+.33,z+d*.44,.55,.72,.55,0xff4034);
+      if(!pad && h<67 && style<.51 && w<43){
         for(let i=-1;i<=1;i++) {
           box(x+w*.24,top+.39,z+3.3*i,4.2,.83,2.74,0x798083);
           box(x+w*.24,top+.82,z+3.3*i,3.41,.12,2.06,0x24323c);
         }
         box(x-w*.34,top+.09,z,1.29,.2,d*.63,0x919296);
+      }
+    } else if(kind==="lounge" || kind==="console"){
+      box(x,y,z,w,h,d,0x233448);
+      glow(x,top-.12,z,w+.04,.07,d+.04,blue);
+      if(kind==="console"){
+        for(let i=-1;i<=1;i++){
+          glow(x+i*1.25,top+.012,z,1.1,.02,.68,i?0x3d9acc:blue);
+          for(let j=0;j<4;j++)glow(x+i*1.25,y+j*.1,z+d/2,.8-j*.14,.025,.02,blue);
+        }
       }
     } else if(kind==="roof"){
       box(x,y,z,w,h,d,slate);
@@ -445,15 +455,16 @@ function landmarks(city,pads) {
   }
 }
 
-function roof(uniforms,pad) {
+function roof(uniforms,pad,light) {
   const size=pad.label==="YORKO"?46:34;
   const surface=new T.PlaneGeometry(size,size);
   surface.rotateX(-Math.PI/2);
   const deck=new T.Mesh(surface,new T.ShaderMaterial({
-    uniforms,vertexShader:staticVertex.replace("varying vec3 p,n;","varying vec3 p,n; varying vec2 deck;")
+    uniforms:{...uniforms,padLight:{value:light}},vertexShader:staticVertex.replace("varying vec3 p,n;","varying vec3 p,n; varying vec2 deck;")
       .replace("n=normal;","n=normal;deck=position.xz;"),
     fragmentShader:air+`
       uniform sampler2D grain;
+      uniform vec3 padLight;
       varying vec3 p;varying vec2 deck;
       void main(){
         float d=length(deck);
@@ -473,7 +484,7 @@ function roof(uniforms,pad) {
         float bars=step(.68,fract(angle*15.279))*step(abs(d-5.23),.12);
         float crossline=step(abs(deck.x),.048)*step(6.,abs(deck.y))*step(.5,fract(deck.y*.5));
         c=mix(c,vec3(.70,.73,.72)*(.45+.46*wear),max(max(line,bars),crossline));
-        c+=vec3(.34,1.,1.35)*step(.045,fract(angle*1.91+.022))*(exp(-70.*edge)+.071*exp(-4.*edge));
+        c+=padLight*step(.045,fract(angle*1.91+.022))*(exp(-70.*edge)+.071*exp(-4.*edge));
         c+=vec3(.79,.32,.074)*step(abs(d-6.25),.054);
         gl_FragColor=vec4(haze(c,p),1.);
         #include <colorspace_fragment>
@@ -520,7 +531,17 @@ export function waterfront(world,panorama) {
   const ocean=sea(uniforms);
   const traffic=architecture(city,world,uniforms);
   city.add(mountainBelt(uniforms,world.coast));
-  for(const pad of world.pads)city.add(roof(uniforms,pad));
+  const padLights=world.pads.map(pad=>{
+    const light=new T.Color(.34,1,1.35);
+    city.add(roof(uniforms,pad,light));
+    return light;
+  });
+  function lights(pads){
+    pads.forEach(({light},i)=>{
+      if(light)padLights[i].set(light).multiplyScalar(2);
+      else padLights[i].setRGB(.34,1,1.35);
+    });
+  }
   landmarks(city,world.pads);
   city.traverse(o=>o.layers.enable(1));sky.layers.enable(1);
   root.add(sky,ocean,city);
@@ -545,5 +566,15 @@ export function waterfront(world,panorama) {
     renderer.render(scene,mirror);
     renderer.setRenderTarget(null);
   }
-  return {root,city,reflect};
+  function dispose(){
+    root.traverse(o=>{
+      if(o.isInstancedMesh)o.dispose();
+      o.geometry?.dispose();
+      o.material?.map?.dispose();
+      o.material?.dispose();
+    });
+    for(const u of Object.values(uniforms))if(u.value?.isTexture)u.value.dispose();
+    target.dispose();
+  }
+  return {root,city,reflect,lights,dispose};
 }

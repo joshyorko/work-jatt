@@ -3,11 +3,11 @@ import {Vector3, MathUtils} from "./three.module.min.js";
 const {clamp, damp, smoothstep}=MathUtils;
 const curve=(x=0)=>x*(.33+.67*x*x);
 
-export function handling(name,world) {
+export function handling(name,world,start=world.start,heading=0) {
   const heavy=name==="hulkbuster" || name==="igor";
   const pace=heavy?.76:1, response=heavy?.8:1;
-  const pos=world.start.clone(), vel=new Vector3(), before=new Vector3(), target=new Vector3();
-  let ground=pos.y, air=false, time=0, yaw=0, pitch=0, bank=0;
+  const pos=start.clone(), vel=new Vector3(), before=new Vector3(), target=new Vector3();
+  let ground=pos.y, air=false, time=0, yaw=heading, pitch=0, bank=0;
   let brake=0, drive=0, landing=0, throttle=0, turnRate=0, boosting=false;
 
   function step(dt,input) {
@@ -42,6 +42,13 @@ export function handling(name,world) {
       }
     }
     target.set(strafe*cos-forward*sin,vertical,-forward*cos-strafe*sin);
+    if(input.destination){
+      const {x,y,z}=input.destination;
+      const distance=Math.hypot(x-pos.x,z-pos.z);
+      const altitude=distance<1?y-.1:world.cruiseHeight;
+      const speed=pos.y<world.cruiseHeight-1 && distance>=1?0:Math.min(2,85/Math.max(1,distance));
+      target.set((x-pos.x)*speed,clamp((altitude-pos.y)*2,-28,35),(z-pos.z)*speed);
+    }
     const coast=flying && input.coast && !boosting && !slow && !input.brake;
     if(coast)target.addScaledVector(vel,.84);
     if(input.brake)target.set(0,0,0);

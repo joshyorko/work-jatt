@@ -9,6 +9,38 @@ const scene = read("wardens.js") + read("scene.js");
 const one = {profile:"work", id:"one", port:1234};
 const two = {profile:"work", id:"two"};
 
+test("verified destinations keep roofs through reordering, arrivals, departures and reloads",()=>{
+  const {destinations}=vm.runInNewContext(read("destinations.js")+"\n({destinations})");
+  const fleet=Array.from({length:13},(_,i)=>({profile:"work",identity:`key${i}`,id:`demo${i}`,state:"Running"}));
+  const saved=rows=>new Map(rows.map(r=>[r.identity,r.pad]));
+  const first=destinations([one],new Map());
+  assert.equal(first.length,0);
+  const single=destinations(fleet.slice(0,1),new Map());
+  assert.equal(single[0].pad,1);
+  const many=destinations(fleet,saved(single));
+  assert.equal(many.length,13);
+  assert.equal(new Set(many.map(r=>r.pad)).size,4);
+  const previous=saved(many);
+  const restored=new Map(Object.entries(JSON.parse(JSON.stringify(Object.fromEntries(previous)))));
+  const next=destinations(fleet.slice(1).reverse().concat({...one,identity:"replacement"}),restored);
+  for(const row of next)if(previous.has(row.identity))assert.equal(row.pad,previous.get(row.identity));
+  assert.equal(next.some(row=>row.identity==="key0"),false);
+});
+
+test("roof signals follow verified inventory, jobs, forwards and task outcomes",()=>{
+  const signal=vm.runInNewContext(read("destinations.js")+"\nworkspaceSignal");
+  const machine={...two,identity:"demo",state:"Running"};
+  assert.equal(signal(machine),"Running");
+  assert.equal(signal({...machine,t3:1234}),"Connected");
+  assert.equal(signal({...machine,port:1234}),"Connected");
+  assert.equal(signal(machine,{busy:true,action:"launch",workspace:"two"}),"Launching");
+  assert.equal(signal({...machine,tasks:{diagnose:{busy:true}}}),"Task busy");
+  assert.equal(signal({...machine,tasks:{diagnose:{error:true}}}),"Failed");
+  assert.equal(signal({...machine,state:"Unknown"}),"Unknown");
+  assert.equal(signal({...machine,state:"Stopped",port:1234}),"Offline");
+  assert.equal(signal(machine,null,true),"Stale");
+});
+
 // Record each suit instead of rendering it. No WebGL, timers, server or dashboard data.
 function fixture() {
   const frames = new Map(), elements = {}, events = {}, docks = [];
