@@ -297,6 +297,36 @@ class DashboardTest(unittest.TestCase):
             self.assertFalse(dashboard.check_request(dict(data, ide=invalid)))
         self.assertFalse(dashboard.check_request(dict(data, command="code")))
 
+    def test_inventory_skips_a_missing_vm_even_when_devsy_keeps_the_workspace(self):
+        app = self.server.app
+        name = 'mark-demo-01'
+        record = {'identity': {'uid': 'demo', 'machineId': 'synthetic-vm'}}
+        cluster = dashboard.Cluster('test-config', 'test-context')
+        stopped = json.dumps({'status': {'printableStatus': 'Stopped'}})
+        with patch.object(dashboard, 'local_sky', return_value={}), \
+                patch.object(dashboard, 'provider', return_value=cluster), \
+                patch.object(dashboard, 'selected_image', side_effect=ValueError), \
+                patch.object(dashboard, 'build_options', return_value=[]), \
+                patch.object(app, 'restore') as restore, \
+                patch.dict(dashboard.launch, verified=Mock(return_value=record),
+                           workspaces=lambda context: [{'id': name}] if context == 'work' else []), \
+                patch('jatt_images.run', side_effect=[stopped, OSError('offline'), '', stopped]) as lookup:
+            app.inspect()
+            self.assertEqual(app.snapshot()['machines'][0]['state'], 'Stopped')
+            app.inspect()
+            self.assertEqual(app.snapshot()['machines'][0]['state'], 'Unknown')
+            app.inspect()
+            self.assertIn('--ignore-not-found', lookup.call_args.args[0])
+            status = json.load(self.request('/status'))
+            self.assertEqual(status['machines'], [])
+            self.assertEqual(status['errors'], [])
+            app.inspect()
+            self.assertEqual(app.snapshot()['machines'][0]['id'], name)
+            with patch.dict(dashboard.launch, workspaces=Mock(side_effect=OSError('offline'))):
+                app.inspect()
+                self.assertCountEqual(app.snapshot()['errors'], dashboard.PROFILES)
+            restore.assert_not_called()
+
     def test_inventory_replacement_drops_old_tasks_and_forwards(self):
         app = self.server.app
         name = "mark-demo-01"

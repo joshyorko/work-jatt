@@ -28,7 +28,7 @@ async function inventoryChecks(browser,url,missing){
   assert.equal(await page.inputValue("#directory select"),"vscode");
   await page.evaluate(()=>{
     window.original=structuredClone(state);
-    window.publish=machines=>stream.onmessage({data:JSON.stringify({...original,machines})});
+    window.publish=(machines,errors=[])=>stream.onmessage({data:JSON.stringify({...original,machines,errors})});
     window.oldButton=document.querySelector('#directory .task button');
     window.oldLink=document.querySelector('#directory a');
     stream.onerror();
@@ -55,9 +55,26 @@ async function inventoryChecks(browser,url,missing){
   await page.click("#destinations");await page.click("button:text-is('Inspect')");
   assert.match(await page.textContent("#bay-profile"),/Personal/);
   assert.equal(await page.inputValue("#directory select"),"vscode-insiders");
+  await page.click("#bay-back");
+  for(const [state,signal] of [["Stopped","Offline"],["Unknown","Unknown"]]){
+    await page.evaluate(state=>publish(original.machines.map(m=>({...m,state,t3:null,port:null,tasks:{}}))),state);
+    assert.equal(await page.textContent("#machines .machine .row small"),state);
+    assert.ok((await page.textContent("#bay-entries .destination small")).endsWith(signal));
+  }
+  const assignments=()=>page.evaluate(()=>localStorage.getItem("jatt.bay.personal.places"));
+  const saved=await assignments();
+  assert.equal(Object.keys(JSON.parse(saved)).length,1);
+  await page.evaluate(()=>publish([],["personal"]));
+  assert.match(await page.textContent("#machines"),/Couldn’t check machines/);
+  assert.match(await page.textContent("#bay-entries"),/Stale inventory/);
+  assert.equal(await assignments(),saved);
+  await page.evaluate(()=>publish(original.machines));
+  await page.click("button:text-is('Inspect')");
   await page.evaluate(()=>publish([]));
   await page.waitForSelector("#directory",{state:"hidden"});
+  assert.equal(await page.locator("#machines .machine").count(),0);
   await page.click("#destinations");
+  assert.equal(await page.locator("#bay-entries .destination").count(),0);
   assert.match(await page.textContent("#bay-entries"),/No verified Personal/);
   assert.deepEqual(requests,[]);
   console.log(missing?"Missing Ascent":"No WebGL 2","inventory and profile changes",requests);

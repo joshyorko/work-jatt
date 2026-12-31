@@ -15,6 +15,9 @@ status labels and a way to open the same inspection dialog as the dashboard.
   lists only workspaces that match a saved launch record. It derives an opaque
   identifier from the profile and verified identity. Names alone cannot keep
   a panel open after replacement.
+* When Harvester confirms a VM is absent, the server omits the workspace from
+  Machines and Skyport. Stopped VMs remain visible. A failed VM lookup shows
+  Unknown. These checks leave Devsy and the saved launch record unchanged.
 * The browser assigns verified identities to the four existing roofs. It
   keeps surviving assignments and fills the least occupied roof first. A
   shared marker shows a failed task first unless the pilot selected a specific
