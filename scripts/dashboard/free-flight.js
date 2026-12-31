@@ -6,14 +6,16 @@ import {waterfront} from "./waterfront.js";
 const {clamp,damp,smoothstep}=T.MathUtils;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-export function flightSession(world,name) {
+export function flightSession(world,name,saved) {
   const keys=new Set();
   let player=handling(name,world);
   let yaw=0,pitch=0,aim=0,angle=0,orbit=0,tilt=0,look=0,high=0;
   let parked=false,zoom=1;
+  let destination=null;
   const stick={x:0,y:0};
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   function steer(dx,dy,free=false){
+    if(!free)destination=null;
     if(free){
       parked=true;
       orbit=wrap(orbit-dx);
@@ -29,12 +31,28 @@ export function flightSession(world,name) {
     orbit=tilt=0;
     if(level)angle=0;
   }
-  function reset(){
+  function reset(index=0){
     keys.clear();
-    player=handling(name,world);
+    destination=null;
+    player=handling(name,world,new T.Vector3().copy(world.pads[index]));
     stick.x=stick.y=0;
     aim=yaw=pitch=look=high=0;zoom=1;
     recenter();
+  }
+  function travel(index){
+    reset();
+    destination=world.pads[index];
+    aim=yaw=Math.atan2(-destination.x,world.start.z-destination.z);
+  }
+  if(saved && [saved.x,saved.y,saved.z,saved.yaw,saved.pitch,saved.zoom,saved.orbit,saved.tilt].every(Number.isFinite)
+     && world.canStand(saved)){
+    player=handling(name,world,new T.Vector3().copy(saved),saved.yaw);
+    yaw=aim=saved.yaw;
+    pitch=angle=clamp(saved.pitch,-1.31,1.31);
+    zoom=clamp(saved.zoom,.75,1.82);
+    orbit=look=wrap(saved.orbit);
+    tilt=high=clamp(saved.tilt,-1.35,1.35);
+    parked=!!saved.parked;
   }
   function advance(seconds){
     const precision=keys.has("KeyC");
@@ -43,6 +61,8 @@ export function flightSession(world,name) {
     const input={forward:clamp(axis("KeyW","KeyS")+stick.y,-1,1),
       right:clamp(axis("KeyD","KeyA")+stick.x,-1,1),lift:axis("Space","ControlLeft"),
       yaw,pitch,precision,boost:keys.has("ShiftLeft"),brake,coast};
+    if(keys.size || stick.x || stick.y)destination=null;
+    input.destination=destination;
     const s=player.advance(seconds,input,dt=>{
       const change=dt*(precision?.53:1.83);
       if(horizontal || vertical)steer(horizontal*change,vertical*change*.76,keys.has("KeyO")||parked);
@@ -56,12 +76,17 @@ export function flightSession(world,name) {
     s.viewYaw=yaw+look;
     s.viewPitch=clamp(pitch+high,-1.35,1.36);
     s.orbit=parked;
+    s.pad=s.air?-1:world.landed(s.pos);
+    if(destination && world.pads[s.pad]===destination)destination=null;
+    s.guided=!!destination;
+    if(s.pad>=0)s.save={...s.pos,yaw,pitch,zoom,orbit,tilt,parked};
     s.mode=brake?"Braking":precision?"Precision":!s.air?"On deck":s.boost?"Boost":coast?"Coast":
       s.ground===0 && s.height<1.1?"Skimming":
       s.forward>7?"Cruise":s.vertical>1?"Climb":s.vertical<-1?"Descent":"Hover";
     return s;
   }
-  return {keys,stick,steer,recenter,reset,advance,isOrbiting:()=>parked,
+  return {keys,stick,steer,recenter,reset,travel,advance,isOrbiting:()=>parked,
+    cancel(){destination=null;},
     zoom(delta){zoom=clamp(zoom*Math.exp(delta*.001),.75,1.82);}};
 }
 
@@ -203,9 +228,9 @@ export function circuit(start){
   };
 }
 
-export function freeFlight(renderer,scene,sky) {
-  const world=harbor(),follow=chase(world);
-  const {root,city,reflect}=waterfront(world,sky);
+export function freeFlight(renderer,scene,sky,seed) {
+  const world=harbor(seed);
+  const {root,city,reflect,lights,dispose}=waterfront(world,sky);
   const engines=exhaust(root);
   const gates=[0,1].map(i=>{
     const group=new T.Group();
@@ -218,8 +243,8 @@ export function freeFlight(renderer,scene,sky) {
     city.add(group);
     return group;
   });
-  return name=>{
-    const craft=flightSession(world,name);
+  function launch(name,saved){
+    const craft=flightSession(world,name,saved),follow=chase(world);
     let lap=null,elapsed=0,started=null;
     function home(course=false){
       craft.reset();elapsed=0;started=null;
@@ -261,8 +286,22 @@ export function freeFlight(renderer,scene,sky) {
         s.course.distance=target.length();
         s.course.aim=target.applyMatrix4(camera.matrixWorldInverse);
       }
+      if(!lap){
+        const desk=world.consoleDesk;
+        s.atConsole=s.pad===0 && Math.hypot(s.pos.x-desk.x,s.pos.z-desk.z)<3.8;
+        s.markers=world.pads.map((p,i)=>{
+          const target=new T.Vector3().copy(i?p:desk);
+          target.y=i?p.y+4:desk.top+.5;
+          target.sub(s.pos);target.y-=.96;
+          const distance=target.length();
+          target.applyMatrix4(camera.matrixWorldInverse);
+          if(target.z>=0)return null;
+          return {point:target.applyMatrix4(camera.projectionMatrix),distance};
+        });
+      }
       return s;
     }
-    return {...craft,home,draw,get racing(){return !!lap;}};
-  };
+    return {...craft,home,draw,lights,get racing(){return !!lap;}};
+  }
+  return {launch,seed,dispose};
 }

@@ -126,7 +126,48 @@ test("a gate scores once per forward crossing, including between frames",()=>{
   assert.equal(miss(new Vector3(100,109,164)).count,0);
 });
 
+test("replaying the seed reproduces the skyline and leaves the Tower and approaches open",()=>{
+  assert.deepEqual(harbor(6327).solids,city.solids);
+  assert.notDeepEqual(harbor(82).solids,city.solids);
+  for(const seed of [1,82,6327,2147483646]){
+    const world=harbor(seed);
+    assert.deepEqual(world.pads,city.pads);
+    for(const [i,pad] of world.pads.entries()){
+      if(!i)continue;
+      const craft=flightSession(world,"igor");
+      craft.travel(i);
+      let s=craft.advance(.1);
+      assert.ok(s.air);
+      for(let n=0;n<350 && s.guided;n++)s=craft.advance(.1);
+      assert.equal(s.pad,i);
+      assert.ok(s.pos.distanceTo(pad)<1);
+      craft.zoom(200);craft.steer(.7,.2,true);
+      const before=craft.advance(.1);
+      const after=flightSession(world,"igor",before.save).advance(0);
+      assert.deepEqual(after.pos,before.pos);
+      assert.equal(after.zoom,before.zoom);
+      assert.equal(after.orbit,true);
+      for(const bad of [{x:8,z:263,y:106},{y:-1},{x:Infinity}]){
+        const reset=flightSession(world,"igor",{...before.save,...bad});
+        assert.deepEqual(reset.advance(0).pos,world.start);
+      }
+    }
+    const pilot=flightSession(world,"mk85");
+    pilot.keys.add("KeyD");
+    for(let i=0;i<23;i++)pilot.advance(.1);
+    pilot.keys.clear();pilot.keys.add("KeyW");
+    for(let i=0;i<50;i++)pilot.advance(.1);
+    const stop=pilot.advance(0);
+    assert.equal(stop.pad,0);
+    assert.ok(stop.pos.z>263.5 && stop.pos.z<265);
+    pilot.keys.clear();pilot.keys.add("Space");
+    for(let i=0;i<10;i++)pilot.advance(.1);
+    assert.ok(pilot.advance(0).pos.y<=111-1.87);
+  }
+});
+
 test("the whole time trial can be flown using only normal controls",()=>{
+  for(const city of [harbor(),harbor(1),harbor(82)])
   for(const name of ["mk85","igor"]){
     const craft=flightSession(city,name),lap=circuit(city.start);
     let s=craft.advance(0),gate=lap(s.pos),yaw=0,pitch=0;

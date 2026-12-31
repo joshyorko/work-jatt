@@ -55,12 +55,12 @@ function warders(surface,redraw=()=>{}) {
   let world, studio, failed=!window.WebGL2RenderingContext;
   const status=document.getElementById("flight-status");
   const report=message=>{status.hidden=!message;status.textContent=message;};
-  if (failed) report("3D off · Enable graphics acceleration and restart Chrome");
+  if (failed) report("Skyport off · Enable graphics acceleration and restart Chrome");
   if (window.WebGL2RenderingContext) stage(redraw,report).then(ready=>{
     studio=ready;
     if (world) studio.light(world);
     redraw();
-  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"3D off · Restart Chrome, then check chrome://gpu":"3D off · Restart JATT and check the local Ascent files"); console.warn("Ascent unavailable",error); redraw(); });
+  }).catch(error=>{ failed=true; report(/webgl/i.test(error.message)?"Skyport off · Restart Chrome, then check chrome://gpu":"Skyport off · Check local Ascent files and restart JATT"); console.warn("Ascent unavailable",error); redraw(); });
   // x,y is the middle of the body and size its height, both in CSS pixels.
   function warden(name,{ctx=surface,x,y,size,stance=STANCES.stand,angle=0,yaw=.35,pitch=0,t=0,power=1,apart=0,opacity=1,surge=0,staff=0,thrust=0,detail=1.5,combat=null,aim=0,weapon=null,deploy=1,track=name,air=thrust>0,travel=null,inspection=0}) {
     const w=WARDENS[name], tall=size*(w.tall||1), light=w.light.map(v=>v*255);
@@ -114,7 +114,7 @@ function warders(surface,redraw=()=>{}) {
       y:y-(tall-size)/2+dx*Math.sin(angle)+dy*Math.cos(angle)});
     return {core:screen(cx,cy),hands:hands.map(p=>screen(p.x*span*.5,-p.y*span*.5))};
   }
-  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:name=>studio.fly(name),sample:(...args)=>studio?.sample(...args),get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
+  return {warden,halo,deck:(...args)=>studio.deck(...args),pilot:name=>studio.pilot(name),fly:(...args)=>studio.fly(...args),sample:(...args)=>studio?.sample(...args),get ready(){return studio?.ready()},get failed(){return failed},light(next) { world=next; studio?.light(next); }};
 }
 async function stage(redraw,report) {
   const [T,{loadFlight},{coat},{preset},{flightDeck},{pilot,flypast},{fitProjector},{freeFlight}]=await Promise.all([
@@ -239,13 +239,16 @@ async function stage(redraw,report) {
     key.castShadow=shadow;
     return joints;
   }
-  function fly(name) {
-    harbor??=freeFlight(renderer,scene,sky);
-    const craft=harbor(name);
+  function fly(name,seed,saved) {
+    if(!harbor || harbor.seed!==seed){
+      harbor?.dispose();
+      harbor=freeFlight(renderer,scene,sky,seed);
+    }
+    const craft=harbor.launch(name,saved);
     const pose=s=>prepare(name,{track:"harbor",stance:STANCES.stand,t:s.time*1000,
       yaw:s.yaw-Math.PI,pitch:0,angle:0,air:s.air,travel:s,power:1,deploy:1,aim:0,
       thrust:s.air?s.drive:0,inspection:0,surge:s.boost?.3:0,apart:0,shadow:true});
-    return {...craft,canvas,paint(dt,w,h,reduced){
+    return {...craft,canvas,get racing(){return craft.racing;},paint(dt,w,h,reduced){
       side=0;
       const scale=Math.min(window.devicePixelRatio||1,1920/Math.max(w,h),1.5);
       return craft.draw(dt,pose,WARDENS[name].light,Math.round(w*scale),Math.round(h*scale),reduced);
@@ -270,7 +273,7 @@ async function stage(redraw,report) {
 }
 
 // A private, local turntable. It shares the landscape renderer and has no job controls.
-function openArmory(dialog,armors,reduced,resume,initial="mk85") {
+function openArmory(dialog,armors,reduced,resume,initial="mk85",bay) {
   const el=id=>document.getElementById(id);
   const canvas=el("turntable"),ctx=canvas.getContext("2d");
   const roster=[
@@ -295,7 +298,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
   let preset=0, equip=0;
   let duel=false, choosing=false, rival=index===2?0:2;
   const fly=el("flight-mode");
-  let craft=null,previousFlight;
+  let craft=null,previousFlight,destination,position;
   const flightKeys={KeyQ:"ControlLeft",KeyE:"Space",ShiftRight:"ShiftLeft",ControlRight:"ControlLeft"};
   const held=new Set();
   const inputs=[...el("flight-controls").querySelectorAll("button")];
@@ -344,12 +347,78 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
   };
   function launchPad(timed){
     release();recenter();
+    destination=null;
     craft.home(timed);
     el("fly-route").textContent=timed?"End course":"Start course";
     canvas.focus();
   }
   el("flight-home").onclick=()=>launchPad(false);
   el("fly-route").onclick=()=>launchPad(!craft.racing);
+  function visit(row,guided){
+    release();
+    destination=row.identity;
+    if(guided)craft.travel(row.pad);
+    else if(position.pad!==row.pad)craft.reset(row.pad);
+    paint();
+  }
+  function inspect(identity){
+    release();
+    bay.open(identity);
+  }
+  el("bay-list").onclick=()=>inspect();
+  el("bay-interact").onclick=()=>{
+    if(!position || position.air || position.course)return;
+    const row=bay.find(destination);
+    inspect(row?.pad===position.pad?row.identity:undefined);
+  };
+  function navigation(s,w,h,show){
+    position=s;
+    el("bay-tools").hidden=!!s.course;
+    if(s.course)return;
+    const here=bay.pads[s.pad]?.items || [];
+    if(!s.guided && s.pad>=0 && !here.some(r=>r.identity===destination))destination=here.length===1?here[0].identity:null;
+    const row=bay.find(destination);
+    const interact=el("bay-interact");
+    interact.hidden=!s.atConsole && !here.length;
+    show("bay-list",`${bay.label} · Destinations`);
+    if(!interact.hidden)show("bay-interact",s.atConsole?"Use console":row?`Inspect ${row.id}`:`${roofs[s.pad]} roof · ${here.length} workspaces`);
+    if(s.guided && row)show("flight-hint",`${roofs[row.pad]} · ${row.id} · Brake to cancel`);
+    else if(s.atConsole)show("flight-hint","Console · Back out to the deck");
+    else if(s.pad===0)show("flight-hint",w<720?"Stick to walk · Hold Lift to fly":"WASD to walk · Space to fly · F for destinations");
+    else if(here.length && row)show("flight-hint",`${roofs[s.pad]} roof · ${row.signal} · ${w<720?"Tap Inspect":"F to inspect"}`);
+    if(!s.air && s.pad>=0 && !s.guided && s.speed<.05){
+      const point={...s.save,name:roster[index][0],pad:s.pad,identity:destination};
+      const next=JSON.stringify(point);
+      if(next!==lastPoint){lastPoint=next;bay.save(point);}
+    }
+    ctx.save();
+    ctx.font="600 12px system-ui";ctx.textAlign="center";
+    const used=[];
+    s.markers.forEach((marker,pad)=>{
+      if(!marker || marker.distance<4 || (pad===0 && marker.distance>45))return;
+      const {items,lead,name}=bay.pads[pad];
+      if(pad && (!items.length || pad===s.pad))return;
+      const {x,y}=marker.point;
+      if((s.pad!==0 && Math.abs(x)>1) || Math.abs(y)>1)return;
+      const markerRow=row?.pad===pad?row:lead;
+      const text=pad?`${name} · ${markerRow.id}${items.length>1?" +"+(items.length-1):""}`:"Workspace console";
+      const title=x<-1?"‹ "+text:x>1?text+" ›":text;
+      const status=(pad?markerRow.signal+" · ":"")+Math.round(marker.distance)+" m";
+      const width=Math.min(w-24,Math.max(ctx.measureText(title).width,ctx.measureText(status).width)+24);
+      const left=Math.min(w-width-10,Math.max(10,(x+1)*w/2-width/2));
+      let top=Math.max(w<720?165:116,(1-y)*h/2-55);
+      for(const rect of used)if(left<rect.right && left+width>rect.left && Math.abs(top-rect.top)<50)top=rect.top+50;
+      if(top>h-85)return;
+      used.push({left,right:left+width,top});
+      ctx.fillStyle="#06192adb";ctx.fillRect(left,top,width,44);
+      ctx.fillStyle="#fff";ctx.fillText(title,left+width/2,top+17,width-10);
+      ctx.fillStyle=signalLight[markerRow?.signal] || "#80f7f2";
+      ctx.fillText(status,left+width/2,top+34);
+      ctx.fillRect(left,top+42,width,2);
+    });
+    ctx.restore();
+  }
+  let lastPoint;
   el("show-controls").onclick=()=>{
     const help=el("flight-help");
     help.hidden=!help.hidden;
@@ -372,6 +441,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
       sample.air?"":touch?"Hold Lift to take off":"Hold Space to lift   ·   Drag to steer   ·   C for precision");
     show("gate-score",lap?(lap.complete?"Course complete":lap.count+" / "+lap.total+" gates")+
       "   ·   "+lap.elapsed.toFixed(1)+" s":"");
+    if(bay)navigation(sample,w,h,show);
     if(!lap?.aim)return;
     const {x,y,z}=lap.aim;
     if(z<0 && Math.abs(x)<-z*.54 && Math.abs(y)<-z*.4)return;
@@ -387,6 +457,7 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
   }
   function leaveCourse(){
     release();
+    bay?.attach(null);
     canvas.setAttribute("aria-label","Drag to rotate the armor, or use the up and down arrows");
     craft?.canvas.remove();
     craft=null;
@@ -398,7 +469,18 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
   fly.onclick=()=>{
     if (craft) {leaveCourse();select(0);return;}
     if(!armors.ready)return;
-    craft=armors.fly(roster[index][0]);
+    const saved=bay?.restore();
+    destination=saved?.identity;
+    craft=armors.fly(roster[index][0],bay?.seed,saved);
+    if(bay)craft.lights(bay.pads);
+    bay?.attach({visit,exit:()=>dialog.close(),resume(){release();canvas.focus();paint();},
+      refresh(){
+        craft.lights(bay.pads);
+        if(destination && !bay.find(destination)){
+          destination=null;
+          craft.cancel();
+        }
+      }});
     craft.canvas.id="flight-world";
     dialog.insertBefore(craft.canvas,canvas);
     el("flight-orbit").setAttribute("aria-pressed","false");
@@ -453,11 +535,11 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
     spar.disabled=!armors.ready;
     loadout.disabled=fly.disabled=!armors.ready;
     if (craft && armors.ready) {
-      const dt=previousFlight===undefined?0:(clock-previousFlight)/1000;
+      const dt=previousFlight===undefined || bay?.inspecting?0:(clock-previousFlight)/1000;
       previousFlight=clock;
       const sample=craft.paint(dt,w,h,reduced.matches);
       readout(sample,w,h);
-      frame=requestAnimationFrame(paint);
+      if(!bay?.inspecting)frame=requestAnimationFrame(paint);
       return;
     }
     if (duel && armors.ready) {
@@ -549,6 +631,10 @@ function openArmory(dialog,armors,reduced,resume,initial="mk85") {
   el("armor-next").onclick=()=>select(1);
   dialog.onkeydown=e=>{
     if (craft) {
+      if(e.code==="KeyF" && !e.repeat && bay && !position?.course){
+        e.preventDefault();
+        el(el("bay-interact").hidden?"bay-list":"bay-interact").click();return;
+      }
       if(e.code==="KeyR"){e.preventDefault();recenter();return;}
       if(e.code==="KeyH"&&!e.repeat){e.preventDefault();el("show-controls").click();return;}
       if(e.code==="Home"&&!e.repeat){e.preventDefault();el("flight-home").click();return;}

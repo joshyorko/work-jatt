@@ -1,5 +1,5 @@
 // Keep the expensive landscape separate from the animated foreground.
-function landscape(canvas) {
+function landscape(canvas,directory) {
   const ctx = canvas.getContext("2d", {alpha:false});
   if (!ctx) return () => {};
   const back = document.createElement("canvas");
@@ -32,7 +32,14 @@ function landscape(canvas) {
   const moment = () => reduced.matches ? stills[tale.kind] : (time-tale.start)/1000;
   towerButton.onclick = () => discover({kind:"party"},"The hangar is open. Mark 85 is airborne.");
   const gallery=document.getElementById("armory");
-  sunButton.onclick=()=>openArmory(gallery,armors,reduced,playback);
+  sunButton.onclick=()=>openArmory(gallery,armors,reduced,playback,"mk85",directory?.());
+  const observation=document.getElementById("observation");
+  if(directory)observation.onclick=()=>{
+    const bay=directory();
+    if(!bay || !armors.ready)return;
+    openArmory(gallery,armors,reduced,playback,bay.restore()?.name,bay);
+    document.getElementById("flight-mode").click();
+  };
   function placeDocks() {
     // Reuse buttons so status events never take away keyboard focus.
     for (const [key,resident] of residents) {
@@ -44,7 +51,7 @@ function landscape(canvas) {
         button.onclick=()=>{
           if (tale?.key===key && !reduced.matches) {
             tell(null);
-            openArmory(gallery,armors,reduced,playback,resident.armor.name);
+            openArmory(gallery,armors,reduced,playback,resident.armor.name,directory?.());
           } else discover({kind:"sortie",key},resident.id+" is airborne.");
         };
         docks.append(button);
@@ -94,6 +101,7 @@ function landscape(canvas) {
     const radius = h*(night ? .103 : .16);
     const {x:tx,base,h:th}=spire(), target=Math.max(44,th*.42);
     sunButton.hidden=!!armors.failed;
+    if(directory)observation.hidden=!armors.ready;
     const hit=Math.max(44,radius*2);
     Object.assign(sunButton.style,{left:sunX-hit/2+"px",top:sunY-hit/2+"px",width:hit+"px",height:hit+"px"});
     towerButton.hidden = false;

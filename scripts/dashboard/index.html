@@ -9,6 +9,7 @@
 <script src="/combat.js" defer></script>
 <script src="/sparring.js" defer></script>
 <script src="/scene.js" defer></script>
+<script src="/destinations.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -31,7 +32,7 @@
   <div class="jobline"><strong id="stage" role="status"></strong><time id="elapsed"></time></div>
   <progress id="meter" max="100" aria-label="Current operation"></progress>
 </div>
-<section id="fleet"><h2>Machines</h2><div id="machines">Checking workspaces…</div></section>
+<section id="fleet"><div class="row"><h2>Machines</h2><button id="destinations" disabled>Destinations</button><button id="observation" hidden>Enter Skyport</button></div><div id="machines">Checking workspaces…</div></section>
 <section class="launch"><h2>New workspace</h2>
 <form id="launch">
 
@@ -122,6 +123,9 @@
       <div><span id="flight-state"></span><strong id="altimeter">0</strong> M</div>
     </div>
     <div id="flight-hint"></div>
+    <div id="bay-tools">
+      <button id="bay-list"></button><button id="bay-interact" hidden></button>
+    </div>
     <div id="gate-score"></div>
     <div id="flight-controls" role="group" aria-label="Flight controls">
       <div id="stick" aria-label="Movement stick"><i></i></div>
@@ -134,6 +138,18 @@
   </div>
   <button type="button" id="spar">Fight</button>
   <span id="armor-hint">Drag to rotate</span>
+</dialog>
+<dialog id="directory" aria-labelledby="directory-heading">
+  <div class="row"><span class="eyebrow" id="bay-profile"></span><button id="bay-close" autofocus>Close</button></div>
+  <h2 id="directory-heading">Destinations</h2>
+  <div id="bay-entries"></div>
+  <p role="status" id="bay-feedback"></p>
+  <button id="bay-back">All destinations</button>
+  <form id="bay-map">
+    <label>Map seed <input id="bay-seed" type="number" required min="1" max="2147483646"></label>
+    <button>Apply</button><button type="button" id="bay-random">Regenerate</button>
+    <button type="button" id="bay-default">Default</button>
+  </form>
 </dialog>
 <dialog id="pairing">
 <h2>Pair with T3</h2>

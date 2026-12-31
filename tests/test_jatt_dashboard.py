@@ -39,7 +39,7 @@ class DashboardTest(unittest.TestCase):
                 "/flight.js", "/pilot.js", "/free-flight.js", "/handling.js", "/harbor.js",
                 "/waterfront.js", "/sunset.webp", "/coast.webp", "/asphalt.webp", "/forge.js",
                 "/combat.js", "/arena.js", "/bund.webp", "/sparring.js", "/hardware.js",
-                "/scene.js", "/style.css", "/status", "/", "/status",
+                "/scene.js", "/destinations.js", "/style.css", "/status", "/", "/status",
             )
             for path in pages:
                 response = self.request(path)
@@ -210,6 +210,75 @@ class DashboardTest(unittest.TestCase):
         for invalid in ("other", "", None, {}, [], "vscode --reset"):
             self.assertFalse(dashboard.check_request(dict(data, ide=invalid)))
         self.assertFalse(dashboard.check_request(dict(data, command="code")))
+
+    def test_inventory_replacement_drops_old_tasks_and_forwards(self):
+        app = self.server.app
+        name = "mark-demo-01"
+        key = ("work", name)
+        record = {"identity": {"uid": "demo", "machineId": "synthetic"}}
+        cluster = Mock()
+        cluster.get.return_value = {"status": {"printableStatus": "Running"}}
+        with patch.object(dashboard, "local_sky", return_value={}), patch.object(dashboard, "Cluster"), \
+                patch.object(dashboard, "provider", return_value=cluster), patch.object(dashboard, "selected_image"), \
+                patch.object(dashboard, "build_options", return_value=[]), patch.object(app, "restore"), \
+                patch.dict(dashboard.launch, verified=Mock(return_value=record),
+                           workspaces=lambda context: [{"id": name}] if context == "work" else []):
+            app.inspect()
+            before = app.snapshot()["machines"][0]
+            self.assertNotIn("synthetic", json.dumps(before))
+            app.tasks[key] = {"diagnose": {"busy": False, "error": True}}
+            proc = Mock(**{"poll.return_value": None})
+            app.tunnels[(*key, "t3")] = (proc, 42001)
+            record["identity"]["uid"] = "replacement"
+            app.inspect()
+            after = app.snapshot()["machines"][0]
+            self.assertNotEqual(before["identity"], after["identity"])
+            self.assertIsNone(after["t3"])
+            self.assertEqual(after["tasks"], {})
+            proc.terminate.assert_called_once()
+
+    def test_workspace_links_require_a_user_click_and_the_same_live_forward(self):
+        app = self.server.app
+        record = {"identity": {"uid": "demo", "machineId": "synthetic"}}
+        identity = dashboard.workspace_identity("work", record)
+        self.assertNotEqual(identity, dashboard.workspace_identity("personal", record))
+        machine = dict(id="mark-demo-01", profile="work", state="Running", identity=identity)
+        app.inventory = {"machines": [machine]}
+        headers = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-User": "?1"}
+        with patch.dict(dashboard.launch, verified=Mock(return_value=record), workspaces=Mock()), \
+                patch.object(dashboard, "listening", return_value=True) as probe:
+            for service in ("t3", "webtop"):
+                path = f"/connect/{identity}/{service}/42001"
+                self.assertEqual(self.request(path).status, 403)
+                self.assertEqual(self.request(path, **headers).status, 409)
+                app.tunnels["work", machine["id"], service] = (Mock(**{"poll.return_value": None}), 42001)
+                response = self.request(path, **headers)
+                self.assertEqual(response.status, 303)
+                self.assertEqual(response.getheader("Location"), "http://127.0.0.1:42001/")
+                probe.return_value = False
+                self.assertEqual(self.request(path, **headers).status, 409)
+                probe.return_value = True
+                dashboard.launch["verified"].return_value = {"identity": {"uid": "replacement"}}
+                self.assertEqual(self.request(path, **headers).status, 409)
+                dashboard.launch["verified"].return_value = record
+
+    def test_replaced_machine_cannot_receive_editor_or_webtop_requests(self):
+        app = self.server.app
+        machine = dict(id="mark-demo-01", profile="work", state="Running", identity="a" * 64)
+        app.inventory = {"machines": [machine]}
+        with patch.dict(dashboard.launch, verified=Mock(return_value={"identity": {"uid": "new"}}),
+                        operation=Mock(return_value=nullcontext()), workspaces=Mock()), patch.object(dashboard, "output") as cmd:
+            for action in (dict(action="open-ide", ide="vscode"), dict(action="webtop")):
+                data = dict(action, id=machine["id"], profile="work")
+                self.assertEqual(app.submit(data, app.token), 409)
+                self.assertEqual(app.submit(dict(data, identity="b" * 64), app.token), 409)
+                with patch.object(threading, "Thread"):
+                    data.update(identity=machine["identity"])
+                    self.assertEqual(app.submit(data, app.token), 202)
+                with self.assertRaises(ValueError):
+                    app.perform(data)
+                app.job = None
+            cmd.assert_not_called()
 
     def test_open_ide_requires_running_machine_and_exact_action(self):
         app = self.server.app

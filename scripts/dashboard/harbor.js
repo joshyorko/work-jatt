@@ -33,8 +33,8 @@ function coastline() {
   return {heights,width,segments,height};
 }
 
-export function harbor() {
-  const random=randomSource(6327),coast=coastline();
+export function harbor(seed=6327) {
+  const random=randomSource(seed),coast=coastline();
   const solids=[],lots=[],bridges=[],pads=[],cells=new Map();
   const cell=x=>Math.floor(x/72);
   function add(x,z,w,d,bottom,top,kind,style=0) {
@@ -69,13 +69,17 @@ export function harbor() {
   add(0,276,67,58,3,21,"glass",.2);
   add(0,276,46,40,21,103,"glass",.02);
   add(0,276,52,46,103,106,"deck");
-  pads.push({x:0,z:276,y:106,label:"YORKO"});
+  pads.push({x:0,z:276,y:106,label:"YORKO",radius:22});
+  const consoleDesk=add(8,263,4,1,106,107.3,"console");
+  add(8,265,11,10,111,111.5,"lounge");
+  for(const x of [2.7,13.3])add(x,265,.4,10,106,111,"lounge");
+  add(8,260.2,11,.4,106,107,"lounge");
 
   const landmarks=[[-302,-234,226,"WEST"],[318,-528,195,"NORTH"],[512,473,128,"EAST"],[-386,614,166,"SOUTH"]];
   for(const [x,z,h,label] of landmarks){
     lot(x,z,107,103,2);
     tower(x,z,58,58,h,true);
-    pads.push({x,z,y:h,label});
+    pads.push({x,z,y:h,label,radius:17});
   }
   for(let i=-8;i<=8;i++)for(let j=-9;j<=8;j++) {
     const x=i*117,z=j*117;
@@ -164,5 +168,13 @@ export function harbor() {
     }
     return Math.max(0,fraction);
   }
-  return {start,move,clearance,coast,solids,lots,bridges,pads};
+  function landed(pos){
+    return pads.findIndex(p=>p.y===pos.y && Math.abs(p.x-pos.x)<=p.radius && Math.abs(p.z-pos.z)<=p.radius);
+  }
+  function canStand(pos){
+    return landed(pos)>=0 && !vicinity(pos).some(b=>pos.x>b.x1 && pos.x<b.x2 && pos.z>b.z1 && pos.z<b.z2 &&
+      pos.y<b.top && pos.y+1.87>b.bottom);
+  }
+  const cruiseHeight=Math.max(...solids.map(s=>s.top))+8;
+  return {start,move,clearance,coast,solids,lots,bridges,pads,consoleDesk,landed,canStand,cruiseHeight};
 }
